@@ -3,7 +3,7 @@ import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp,
   Clock3, Copy, Download, Flag, Gauge, GraduationCap, ListChecks, LockKeyhole, LogIn,
-  LogOut, Mail, Moon, RotateCcw, Sun, Target, Timer, Trophy, X, Zap
+  LogOut, Mail, Moon, RotateCcw, Sun, Target, Timer, Trophy, Upload, X, Zap
 } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis
@@ -12,6 +12,8 @@ import { BRANCHES, QUESTIONS, subjectsForBranch, subtopicsForTopic, topicsForSub
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { buildCoachPrompt } from "./lib/coachPrompt";
 import { exportWorkspaceJSON, loadWorkspaceState, saveWorkspaceState } from "./lib/storage";
+import { buildQuestionGeneratorPrompt, parseQuestionImport } from "./utils/questionImport";
+import { selectQuestions } from "./utils/questionSelection";
 import type { Attempt, Branch, Difficulty, Progress, Question, QuestionStatus, QuizDraft } from "./types";
 
 interface ProgressContextValue {
@@ -19,6 +21,10 @@ interface ProgressContextValue {
   setProgress: Dispatch<SetStateAction<Progress>>;
   initialDraft: QuizDraft | null;
   initialTheme: "dark" | "light";
+  customQuestions: Question[];
+  setCustomQuestions: Dispatch<SetStateAction<Question[]>>;
+  seenQuestionIds: string[];
+  setSeenQuestionIds: Dispatch<SetStateAction<string[]>>;
 }
 
 const ProgressContext = createContext<ProgressContextValue | null>(null);
@@ -26,8 +32,13 @@ const ProgressContext = createContext<ProgressContextValue | null>(null);
 function ProgressProvider({ children }: { children: ReactNode }) {
   const [savedState] = useState(loadWorkspaceState);
   const [progress, setProgress] = useState(savedState.progress);
+  const [customQuestions, setCustomQuestions] = useState(savedState.customQuestions);
+  const [seenQuestionIds, setSeenQuestionIds] = useState(savedState.seenQuestionIds);
   return (
-    <ProgressContext.Provider value={{ progress, setProgress, initialDraft: savedState.draft, initialTheme: savedState.theme }}>
+    <ProgressContext.Provider value={{
+      progress, setProgress, initialDraft: savedState.draft, initialTheme: savedState.theme,
+      customQuestions, setCustomQuestions, seenQuestionIds, setSeenQuestionIds
+    }}>
       {children}
     </ProgressContext.Provider>
   );
@@ -151,7 +162,10 @@ function App() {
 }
 
 function Workspace() {
-  const { progress, setProgress, initialDraft, initialTheme } = useProgress();
+  const {
+    progress, setProgress, initialDraft, initialTheme,
+    customQuestions, setCustomQuestions, seenQuestionIds, setSeenQuestionIds
+  } = useProgress();
   const {
     user, isSupabaseConfigured, continueAsGuest, signInWithEmail, signUpWithEmail,
     signInWithGoogle, signOut, syncProgress
@@ -175,13 +189,16 @@ function Workspace() {
   const [tick, setTick] = useState(Date.now());
   const [dark, setDark] = useState(() => initialTheme === "dark");
   const [authOpen, setAuthOpen] = useState(false);
-  const [authIntent, setAuthIntent] = useState<"practice" | "coach" | "export" | null>(null);
+  const [authIntent, setAuthIntent] = useState<"practice" | "retry" | "coach" | "export" | null>(null);
   const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState<"signIn" | "signUp">("signIn");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importJson, setImportJson] = useState("");
+  const [importError, setImportError] = useState("");
   const accountControlRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -192,7 +209,10 @@ function Workspace() {
   useEffect(() => {
     const persist = () => {
       const currentDraft = screen === "quiz" && draft ? checkpointDraft(draft, Date.now()) : draft;
-      saveWorkspaceState({ progress, theme: dark ? "dark" : "light", draft: currentDraft });
+      saveWorkspaceState({
+        progress, theme: dark ? "dark" : "light", draft: currentDraft,
+        customQuestions, seenQuestionIds
+      });
     };
     persist();
     if (screen !== "quiz" || !draft) return;
@@ -202,7 +222,7 @@ function Workspace() {
       window.clearInterval(interval);
       window.removeEventListener("pagehide", persist);
     };
-  }, [dark, draft, progress, screen]);
+  }, [customQuestions, dark, draft, progress, screen, seenQuestionIds]);
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 3000);
@@ -254,14 +274,21 @@ function Workspace() {
 
   const branch = progress.branch;
   const isSignedIn = Boolean(user?.isRemote || (!isSupabaseConfigured && user && user.provider !== "guest"));
-  const subjects = useMemo(() => subjectsForBranch(branch), [branch]);
-  const topics = useMemo(() => subject ? topicsForSubject(branch, subject) : [], [branch, subject]);
-  const subtopics = useMemo(() => subject && topic ? subtopicsForTopic(branch, subject, topic) : [], [branch, subject, topic]);
-  const branchQuestions = useMemo(() => QUESTIONS.filter((item) => item.branch === branch), [branch]);
-
+  const questionBank = useMemo(() => {
+    const all = [
+      ...QUESTIONS,
+      ...customQuestions,
+      ...progress.attempts.flatMap((attempt) => attempt.questions ?? []),
+      ...(draft?.questions ?? [])
+    ];
+    return [...new Map(all.map((question) => [question.id, question])).values()];
+  }, [customQuestions, draft?.questions, progress.attempts]);
+  const subjects = useMemo(() => subjectsForBranch(branch, questionBank), [branch, questionBank]);
+  const topics = useMemo(() => subject ? topicsForSubject(branch, subject, questionBank) : [], [branch, questionBank, subject]);
+  const subtopics = useMemo(() => subject && topic ? subtopicsForTopic(branch, subject, topic, questionBank) : [], [branch, questionBank, subject, topic]);
   const setBranch = (next: Branch) => {
     setProgress((current) => ({ ...current, branch: next }));
-    setSubject(subjectsForBranch(next)[0] ?? "");
+    setSubject(subjectsForBranch(next, questionBank)[0] ?? "");
     setTopic("");
     setSubtopic("");
   };
@@ -283,6 +310,7 @@ function Workspace() {
     const now = Date.now();
     const questionStatus: Record<string, QuestionStatus> = {};
     selected.forEach((question) => { questionStatus[question.id] = "unvisited"; });
+    setSeenQuestionIds((current) => [...new Set([...current, ...selected.map((question) => question.id)])]);
     setDraft({
       questions: selected, mode: label, index: 0, answers: {}, times: {}, marked: [],
       startedAt: now, questionStartedAt: now, visitedQuestionIds: new Set([selected[0].id]), questionStatus
@@ -291,21 +319,29 @@ function Workspace() {
     setScreen("quiz");
   };
 
-  const startChosenMode = () => {
+  const startChosenMode = (retryMissed = false) => {
     if (mode === "difficulty") {
-      const selected = branchQuestions.filter((question) => question.difficulty === difficulty);
+      const selected = selectQuestions({
+        bank: questionBank, attempts: progress.attempts, seenIds: new Set(seenQuestionIds), branch,
+        difficulty, count: 10, retryMissed
+      });
       startQuiz(selected, `${difficulty} practice`);
     } else if (mode === "topic") {
       if (drill && !subtopic) {
         showToast("Choose a sub-topic for a quick drill.");
         return;
       }
-      let selected = branchQuestions.filter((question) => question.subject === subject && (!topic || question.topic === topic));
-      if (drill && subtopic) selected = selected.filter((question) => question.subtopic === subtopic);
-      if (drill && subtopic) selected = selected.slice(0, 3);
+      const selected = selectQuestions({
+        bank: questionBank, attempts: progress.attempts, seenIds: new Set(seenQuestionIds), branch,
+        subject, topic: topic || undefined, subtopic: drill ? subtopic : undefined,
+        count: drill ? 3 : 10, retryMissed
+      });
       startQuiz(selected, `${drill ? "Quick drill" : "Topic mix"} · ${topic || subject}`);
     } else {
-      const selected = branchQuestions.filter((question) => question.isPYQ && (year === "All years" || question.year === Number(year)));
+      const selected = selectQuestions({
+        bank: questionBank, attempts: progress.attempts, seenIds: new Set(seenQuestionIds), branch,
+        pyqOnly: true, year: year === "All years" ? undefined : Number(year), count: 10, retryMissed
+      });
       startQuiz(selected, `PYQ paper · ${year}`);
     }
   };
@@ -417,12 +453,16 @@ function Workspace() {
       accuracy: answered ? correct / answered : 0,
       totalMs,
       questionIds: draft.questions.map((question) => question.id),
+      questions: draft.questions,
       answers: submittedAnswers,
       times,
       marked: draft.marked
     };
     const updatedProgress = { ...progress, attempts: [...progress.attempts, attempt] };
-    saveWorkspaceState({ progress: updatedProgress, theme: dark ? "dark" : "light", draft: null });
+    saveWorkspaceState({
+      progress: updatedProgress, theme: dark ? "dark" : "light", draft: null,
+      customQuestions, seenQuestionIds
+    });
     setProgress(updatedProgress);
     setLastAttempt(attempt);
     setDraft(null);
@@ -447,11 +487,19 @@ function Workspace() {
   const sessionElapsed = draft
     ? Object.values(draft.times).reduce((sum, value) => sum + value, 0) + Math.max(0, tick - draft.questionStartedAt)
     : 0;
+  const questionLookup = useMemo(() => new Map(questionBank.map((question) => [question.id, question])), [questionBank]);
   const attemptQuestions = lastAttempt
-    ? lastAttempt.questionIds.map((id) => QUESTIONS.find((item) => item.id === id)).filter((item): item is Question => Boolean(item))
+    ? lastAttempt.questions ?? lastAttempt.questionIds.map((id) => questionLookup.get(id)).filter((item): item is Question => Boolean(item))
     : [];
-  const coachPrompt = useMemo(() => buildCoachPrompt(branch, progress.attempts), [branch, progress.attempts]);
+  const coachPrompt = useMemo(() => buildCoachPrompt(branch, progress.attempts, questionBank), [branch, progress.attempts, questionBank]);
   const allBranchAttempts = progress.attempts.filter((attempt) => attempt.branch === branch);
+  const canRetryMissed = useMemo(() => allBranchAttempts.some((attempt) =>
+    attempt.questionIds.some((id) => {
+      const question = questionLookup.get(id);
+      const answer = attempt.answers[id];
+      return question !== undefined && hasValidAnswer(question, answer) && !matchesAnswer(question, answer);
+    })
+  ), [allBranchAttempts, questionLookup]);
   const attemptsSummary = useMemo(() => {
     let attempted = 0;
     let correct = 0;
@@ -459,7 +507,7 @@ function Workspace() {
     const topicMap = new Map<string, { total: number; correct: number; errors: number; ms: number }>();
     for (const attempt of allBranchAttempts) {
       for (const id of attempt.questionIds) {
-        const question = QUESTIONS.find((item) => item.id === id);
+        const question = questionLookup.get(id);
         if (!question) continue;
         const answer = attempt.answers[id];
         if (answer === undefined || answer === "") continue;
@@ -481,7 +529,7 @@ function Workspace() {
       .sort((a, b) => a[1].correct / a[1].total - b[1].correct / b[1].total)
       .slice(0, 3);
     return { attempted, correct, totalMs, topicMap, weakTopics };
-  }, [allBranchAttempts]);
+  }, [allBranchAttempts, questionLookup]);
 
   const copyPromptNow = async () => {
     try {
@@ -502,8 +550,36 @@ function Workspace() {
     }
     await copyPromptNow();
   };
-  const runAuthIntent = (intent: "practice" | "coach" | "export" | null) => {
+  const importQuestions = () => {
+    try {
+      const imported = parseQuestionImport(importJson, new Set(questionBank.map((question) => question.id)));
+      const nextCustomQuestions = [...customQuestions, ...imported];
+      const saved = saveWorkspaceState({
+        progress, theme: dark ? "dark" : "light", draft,
+        customQuestions: nextCustomQuestions, seenQuestionIds
+      });
+      if (!saved) throw new Error("Could not save the imported questions. Free up browser storage and try again.");
+      setCustomQuestions(nextCustomQuestions);
+      setImportJson("");
+      setImportError("");
+      setImportOpen(false);
+      showToast(`Imported ${imported.length} question${imported.length === 1 ? "" : "s"} into your local bank.`);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Could not import these questions.");
+    }
+  };
+  const copyQuestionGeneratorPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildQuestionGeneratorPrompt(branch, subject, topic, subtopic));
+      showToast("AI question-generator prompt copied.");
+    } catch (error) {
+      console.error("Could not copy the question-generator prompt.", error);
+      showToast("Clipboard access failed. Select and copy the prompt manually.");
+    }
+  };
+  const runAuthIntent = (intent: "practice" | "retry" | "coach" | "export" | null) => {
     if (intent === "practice") startChosenMode();
+    if (intent === "retry") startChosenMode(true);
     if (intent === "coach") setPromptOpen(true);
     if (intent === "export") void copyPromptNow();
   };
@@ -518,6 +594,16 @@ function Workspace() {
     setAuthOpen(true);
   };
   const requestStartPractice = () => requestAuthIntent("practice");
+  const requestRetryPractice = () => {
+    if (isSignedIn) {
+      startChosenMode(true);
+      return;
+    }
+    setAuthIntent("retry");
+    setAuthMode("signIn");
+    setAuthMessage("");
+    setAuthOpen(true);
+  };
   const requestOpenPrompt = () => requestAuthIntent("coach");
   const openSignIn = () => {
     setAuthIntent(null);
@@ -596,7 +682,10 @@ function Workspace() {
   const handleExportProgress = () => {
     try {
       const exportDraft = screen === "quiz" && draft ? checkpointDraft(draft, Date.now()) : draft;
-      const json = exportWorkspaceJSON({ progress, theme: dark ? "dark" : "light", draft: exportDraft });
+      const json = exportWorkspaceJSON({
+        progress, theme: dark ? "dark" : "light", draft: exportDraft,
+        customQuestions, seenQuestionIds
+      });
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
@@ -697,6 +786,11 @@ function Workspace() {
             year={year}
             setYear={setYear}
             start={requestStartPractice}
+            retry={requestRetryPractice}
+            canRetryMissed={canRetryMissed}
+            openImport={() => { setImportError(""); setImportOpen(true); }}
+            questionCount={questionBank.length}
+            importedCount={customQuestions.length}
             openPrompt={requestOpenPrompt}
             prompt={coachPrompt}
             copyPrompt={copyPrompt}
@@ -789,6 +883,36 @@ function Workspace() {
           </section>
         </div>
       )}
+      {importOpen && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setImportOpen(false); }}>
+          <section className="question-import-modal" role="dialog" aria-modal="true" aria-labelledby="question-import-title">
+            <div className="modal-heading">
+              <div><span className="eyebrow">GROW YOUR LOCAL BANK</span><h2 id="question-import-title">Import questions (JSON)</h2></div>
+              <button className="icon-button" onClick={() => setImportOpen(false)} aria-label="Close question importer"><X size={18} /></button>
+            </div>
+            <p className="muted">Paste an array of questions or an object with a <code>questions</code> array. Imported questions are validated and saved on this device.</p>
+            <button className="button button-secondary generator-prompt-button" onClick={copyQuestionGeneratorPrompt}><Copy size={15} /> Copy AI Generator Prompt</button>
+            <label className="import-json-label" htmlFor="question-json-input">Question JSON</label>
+            <textarea
+              id="question-json-input"
+              className="import-json-textarea"
+              value={importJson}
+              onChange={(event) => { setImportJson(event.target.value); setImportError(""); }}
+              placeholder={'{\n  "questions": [\n    { "id": "unique-id", "branch": "EE", ... }\n  ]\n}'}
+              maxLength={2_000_000}
+              spellCheck={false}
+            />
+            {importError && <p className="import-error" role="alert">{importError}</p>}
+            <div className="import-modal-actions">
+              <span className="privacy-note">No question text is sent to a server.</span>
+              <div>
+                <button className="button button-outline" onClick={() => setImportOpen(false)}>Cancel</button>
+                <button className="button button-primary" onClick={importQuestions} disabled={!importJson.trim()}><Upload size={15} /> Import questions</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {promptOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPromptOpen(false); }}>
           <section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
@@ -870,6 +994,11 @@ interface DashboardProps {
   year: string;
   setYear: (value: string) => void;
   start: () => void;
+  retry: () => void;
+  canRetryMissed: boolean;
+  openImport: () => void;
+  questionCount: number;
+  importedCount: number;
   openPrompt: () => void;
   prompt: string;
   copyPrompt: () => void;
@@ -900,9 +1029,13 @@ function Dashboard(props: DashboardProps) {
         <StatCard icon={<Activity size={17} />} label="Topics to revisit" value={<CountUp value={props.summary.weakTopics.length} format={(value) => String(Math.round(value))} />} detail="Based on accuracy and speed" accent="amber" />
       </section>
       <section className="panel practice-panel scroll-reveal">
-          <div className="section-heading">
+          <div className="section-heading practice-heading">
             <div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Start a practice session</h2></div>
-            <span className="branch-chip">{props.branch} · GATE {new Date().getFullYear() + 1}</span>
+            <div className="practice-heading-actions">
+              <span className="bank-count">{props.questionCount.toLocaleString()} questions · {props.importedCount} imported</span>
+              <button className="button button-quiet import-open-button" onClick={props.openImport}><Upload size={14} /> Import Questions (JSON)</button>
+              <span className="branch-chip">{props.branch} · GATE {new Date().getFullYear() + 1}</span>
+            </div>
           </div>
           <div className="mode-tabs" role="tablist" aria-label="Practice mode">
             <span className="mode-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${activeModeIndex * 100}%)` }} />
@@ -949,7 +1082,10 @@ function Dashboard(props: DashboardProps) {
           )}
           <div className="practice-footer">
             <span><CircleHelp size={15} /> Questions are untimed by section, timed individually</span>
-            <button className="button button-primary" onClick={props.start}>Start practice <ArrowRight size={16} /></button>
+            <div className="practice-actions">
+              {props.canRetryMissed && <button className="button button-outline" onClick={props.retry}><RotateCcw size={14} /> Retry missed</button>}
+              <button className="button button-primary" onClick={props.start}>Start practice <ArrowRight size={16} /></button>
+            </div>
           </div>
       </section>
       <section className="panel trend-panel scroll-reveal">

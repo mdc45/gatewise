@@ -16,8 +16,9 @@ const answerMatches = (question: Question, answer: string | string[] | undefined
   return !Array.isArray(answer) && answer === question.answer;
 };
 
-export function buildCoachPrompt(branch: Branch, attempts: Attempt[]): string {
-  const bank = new Map(QUESTIONS.map((question) => [question.id, question]));
+export function buildCoachPrompt(branch: Branch, attempts: Attempt[], questionBank: Question[] = QUESTIONS): string {
+  const archived = attempts.flatMap((attempt) => attempt.questions ?? []);
+  const bank = new Map([...QUESTIONS, ...questionBank, ...archived].map((question) => [question.id, question]));
   const branchAttempts = attempts.filter((attempt) => attempt.branch === branch);
   const stats = new Map<string, { attempted: number; correct: number; errors: number; ms: number }>();
   const latest = [...branchAttempts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);

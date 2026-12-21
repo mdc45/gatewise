@@ -4,7 +4,7 @@ import type { Attempt, Branch, Progress, Question, QuestionStatus, QuizDraft } f
 const STORAGE_KEY = "gatewise_state_v1";
 const LEGACY_PROGRESS_KEY = "gatewise-progress-v1";
 const LEGACY_THEME_KEY = "gatewise-theme";
-const STATE_VERSION = 1;
+const STATE_VERSION = 2;
 const BRANCHES: Branch[] = ["EE", "CS", "EC", "ME", "CE"];
 const QUESTION_STATUSES: QuestionStatus[] = ["unvisited", "answered", "answered-review", "review", "skipped"];
 
@@ -14,10 +14,13 @@ export interface WorkspaceState {
   progress: Progress;
   theme: ThemePreference;
   draft: QuizDraft | null;
+  customQuestions: Question[];
+  seenQuestionIds: string[];
 }
 
 interface SerializedDraft {
   questionIds: string[];
+  questionData?: Question[];
   mode: string;
   index: number;
   answers: QuizDraft["answers"];
@@ -34,6 +37,8 @@ interface SerializedWorkspace {
   progress: Progress;
   theme: ThemePreference;
   draft: SerializedDraft | null;
+  customQuestions: Question[];
+  seenQuestionIds: string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,6 +65,24 @@ function isNumberRecord(value: unknown): value is Record<string, number> {
   return isRecord(value) && Object.values(value).every((item) => isFiniteNumber(item) && item >= 0);
 }
 
+function isQuestion(value: unknown): value is Question {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string"
+    && isBranch(value.branch)
+    && typeof value.subject === "string"
+    && typeof value.topic === "string"
+    && typeof value.subtopic === "string"
+    && (value.type === "MCQ" || value.type === "MSQ" || value.type === "NAT")
+    && (value.difficulty === "Easy" || value.difficulty === "Medium" || value.difficulty === "Hard")
+    && (value.marks === 1 || value.marks === 2)
+    && typeof value.prompt === "string"
+    && (value.options === undefined || (Array.isArray(value.options) && value.options.every((option) => typeof option === "string")))
+    && isAnswer(value.answer)
+    && typeof value.explanation === "string"
+    && typeof value.isPYQ === "boolean"
+    && (value.year === undefined || [2024, 2025, 2026].includes(value.year as number));
+}
+
 function isAttempt(value: unknown): value is Attempt {
   if (!isRecord(value)) return false;
   return typeof value.id === "string"
@@ -76,7 +99,8 @@ function isAttempt(value: unknown): value is Attempt {
     && isStringRecord(value.answers)
     && isNumberRecord(value.times)
     && Array.isArray(value.marked)
-    && value.marked.every((id) => typeof id === "string");
+    && value.marked.every((id) => typeof id === "string")
+    && (value.questions === undefined || (Array.isArray(value.questions) && value.questions.every(isQuestion)));
 }
 
 function parseProgress(value: unknown): Progress | null {
@@ -92,6 +116,7 @@ function serializeDraft(draft: QuizDraft | null): SerializedDraft | null {
   if (!draft) return null;
   return {
     questionIds: draft.questions.map((question) => question.id),
+    questionData: draft.questions,
     mode: draft.mode,
     index: draft.index,
     answers: draft.answers,
@@ -104,7 +129,7 @@ function serializeDraft(draft: QuizDraft | null): SerializedDraft | null {
   };
 }
 
-function parseDraft(value: unknown): QuizDraft | null {
+function parseDraft(value: unknown, bank: Question[]): QuizDraft | null {
   if (value === null) return null;
   if (
     !isRecord(value)
@@ -129,15 +154,24 @@ function parseDraft(value: unknown): QuizDraft | null {
     return null;
   }
 
-  const questionById = new Map<string, Question>(QUESTIONS.map((question) => [question.id, question]));
-  const questions = value.questionIds.map((id) => questionById.get(id as string));
+  const questionById = new Map<string, Question>(bank.map((question) => [question.id, question]));
+  const rawQuestionIds = value.questionIds as string[];
+  const questionData = Array.isArray(value.questionData) && value.questionData.every(isQuestion)
+    ? value.questionData
+    : null;
+  const questions = questionData
+    ? questionData.length === rawQuestionIds.length
+      && questionData.every((question, index) => question.id === rawQuestionIds[index])
+      ? questionData
+      : []
+    : rawQuestionIds.map((id) => questionById.get(id));
   if (questions.some((question) => !question)) {
     console.error("The saved GATEwise practice session references questions that are no longer available.");
     return null;
   }
 
   const validQuestions = questions as Question[];
-  const questionIds = new Set(value.questionIds as string[]);
+  const questionIds = new Set(rawQuestionIds);
   const visitedQuestionIds = new Set((value.visitedQuestionIds as string[]).filter((id) => questionIds.has(id)));
   visitedQuestionIds.add(validQuestions[value.index as number].id);
   const questionStatus: Record<string, QuestionStatus> = {};
@@ -191,17 +225,42 @@ function parseJSON(raw: string, key: string): unknown | null {
 }
 
 function defaultWorkspace(): WorkspaceState {
-  return { progress: { branch: "EE", attempts: [] }, theme: "dark", draft: null };
+  return {
+    progress: { branch: "EE", attempts: [] },
+    theme: "dark",
+    draft: null,
+    customQuestions: [],
+    seenQuestionIds: []
+  };
 }
 
 function parseWorkspace(value: unknown): WorkspaceState | null {
-  if (!isRecord(value) || value.version !== STATE_VERSION) return null;
+  if (!isRecord(value) || (value.version !== 1 && value.version !== STATE_VERSION)) return null;
   const progress = parseProgress(value.progress);
   if (!progress || (value.theme !== "dark" && value.theme !== "light")) return null;
+  const customQuestions = Array.isArray(value.customQuestions)
+    ? value.customQuestions.filter(isQuestion)
+    : [];
+  if (Array.isArray(value.customQuestions) && customQuestions.length !== value.customQuestions.length) {
+    console.error("Some invalid imported GATEwise questions were ignored.");
+  }
+  const archivedQuestions = progress.attempts.flatMap((attempt) => attempt.questions ?? []);
+  const bank = [...QUESTIONS, ...customQuestions, ...archivedQuestions];
+  const draft = parseDraft(value.draft, bank);
+  const savedSeen = Array.isArray(value.seenQuestionIds)
+    ? value.seenQuestionIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const seenQuestionIds = [...new Set([
+    ...progress.attempts.flatMap((attempt) => attempt.questionIds),
+    ...savedSeen,
+    ...(draft ? draft.questions.map((question) => question.id) : [])
+  ])];
   return {
     progress,
     theme: value.theme,
-    draft: parseDraft(value.draft)
+    draft,
+    customQuestions,
+    seenQuestionIds
   };
 }
 
@@ -210,7 +269,9 @@ function serializeWorkspace(state: WorkspaceState): SerializedWorkspace {
     version: STATE_VERSION,
     progress: state.progress,
     theme: state.theme,
-    draft: serializeDraft(state.draft)
+    draft: serializeDraft(state.draft),
+    customQuestions: state.customQuestions,
+    seenQuestionIds: state.seenQuestionIds
   };
 }
 
@@ -239,12 +300,13 @@ export function loadWorkspaceState(): WorkspaceState {
   return recovered;
 }
 
-export function saveWorkspaceState(state: WorkspaceState): void {
+export function saveWorkspaceState(state: WorkspaceState): boolean {
   try {
     const serialized = JSON.stringify(serializeWorkspace(state));
-    writeStorage(STORAGE_KEY, serialized);
+    return writeStorage(STORAGE_KEY, serialized);
   } catch (error) {
     console.error("Could not serialize GATEwise workspace state.", error);
+    return false;
   }
 }
 

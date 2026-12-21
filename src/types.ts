@@ -34,6 +34,7 @@ export interface Attempt {
   answers: Record<string, string | string[]>;
   times: Record<string, number>;
   marked: string[];
+  questions?: Question[];
 }
 
 export interface Progress {
