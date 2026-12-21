@@ -6,11 +6,7 @@ import type { Attempt, Progress } from "../types";
 
 const AUTH_STORAGE_KEY = "gatewise_auth_v1";
 const AUTH_VERSION = 1;
-const authSupabaseConfigured = Boolean(
-  import.meta.env.VITE_SUPABASE_URL?.trim()
-  && import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-  && isSupabaseConfigured
-);
+const authSupabaseConfigured = isSupabaseConfigured;
 
 export interface AuthUser {
   id: string;
@@ -213,7 +209,10 @@ export function AuthProvider({ children, service = localAuthService }: { childre
     if (!supabase || !authSupabaseConfigured) {
       throw new Error("Google sign-in requires Supabase configuration.");
     }
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google" });
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin }
+    });
     if (error) throw error;
   }, []);
 
