@@ -175,6 +175,8 @@ function Workspace() {
   const [tick, setTick] = useState(Date.now());
   const [dark, setDark] = useState(() => initialTheme === "dark");
   const [authOpen, setAuthOpen] = useState(false);
+  const [authIntent, setAuthIntent] = useState<"practice" | "coach" | "export" | null>(null);
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -251,6 +253,7 @@ function Workspace() {
   }, [accountMenuOpen]);
 
   const branch = progress.branch;
+  const isSignedIn = Boolean(user?.isRemote || (!isSupabaseConfigured && user && user.provider !== "guest"));
   const subjects = useMemo(() => subjectsForBranch(branch), [branch]);
   const topics = useMemo(() => subject ? topicsForSubject(branch, subject) : [], [branch, subject]);
   const subtopics = useMemo(() => subject && topic ? subtopicsForTopic(branch, subject, topic) : [], [branch, subject, topic]);
@@ -480,7 +483,7 @@ function Workspace() {
     return { attempted, correct, totalMs, topicMap, weakTopics };
   }, [allBranchAttempts]);
 
-  const copyPrompt = async () => {
+  const copyPromptNow = async () => {
     try {
       await navigator.clipboard.writeText(coachPrompt);
       showToast("AI coach prompt copied to clipboard.");
@@ -488,6 +491,39 @@ function Workspace() {
       console.error("Could not copy the coach prompt.", error);
       showToast("Clipboard access failed. Select and copy the prompt manually.");
     }
+  };
+  const copyPrompt = async () => {
+    if (!isSignedIn) {
+      setAuthIntent("export");
+      setAuthMode("signIn");
+      setAuthMessage("");
+      setAuthOpen(true);
+      return;
+    }
+    await copyPromptNow();
+  };
+  const runAuthIntent = (intent: "practice" | "coach" | "export" | null) => {
+    if (intent === "practice") startChosenMode();
+    if (intent === "coach") setPromptOpen(true);
+    if (intent === "export") void copyPromptNow();
+  };
+  const requestAuthIntent = (intent: "practice" | "coach") => {
+    if (isSignedIn) {
+      runAuthIntent(intent);
+      return;
+    }
+    setAuthIntent(intent);
+    setAuthMode("signIn");
+    setAuthMessage("");
+    setAuthOpen(true);
+  };
+  const requestStartPractice = () => requestAuthIntent("practice");
+  const requestOpenPrompt = () => requestAuthIntent("coach");
+  const openSignIn = () => {
+    setAuthIntent(null);
+    setAuthMode("signIn");
+    setAuthMessage("");
+    setAuthOpen(true);
   };
 
   const startNewTest = () => {
@@ -506,6 +542,7 @@ function Workspace() {
   };
   const closeAuthDialog = () => {
     setAuthOpen(false);
+    setAuthIntent(null);
     setPassword("");
     setAuthMessage("");
   };
@@ -517,6 +554,8 @@ function Workspace() {
       else await signInWithEmail(email.trim(), password);
       setPassword("");
       setAuthOpen(false);
+      runAuthIntent(authIntent);
+      setAuthIntent(null);
       showToast(user?.isRemote || isSupabaseConfigured ? "Signed in. Syncing your saved test history." : "Your local profile is ready.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not complete email authentication.";
@@ -538,7 +577,9 @@ function Workspace() {
       continueAsGuest();
       setPassword("");
       setAuthOpen(false);
-      showToast("Continuing as a guest.");
+      runAuthIntent(authIntent);
+      setAuthIntent(null);
+      if (!authIntent) showToast("Continuing as a guest.");
     } catch (error) {
       setAuthMessage(error instanceof Error ? error.message : "Could not create a guest profile.");
     }
@@ -592,7 +633,7 @@ function Workspace() {
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <div className="account-control" ref={accountControlRef}>
-            {user ? (
+            {isSignedIn && user ? (
               <button
                 className="avatar"
                 onClick={() => setAccountMenuOpen((open) => !open)}
@@ -602,11 +643,11 @@ function Workspace() {
                 {initialsFor(user.name)}
               </button>
             ) : (
-              <button className="signin-pill" onClick={() => { setAuthMessage(""); setAuthOpen(true); }}>
+              <button className="signin-pill" onClick={openSignIn}>
                 <LogIn size={14} /><span>Sign in</span>
               </button>
             )}
-            {user && accountMenuOpen && (
+            {isSignedIn && user && accountMenuOpen && (
               <div className="account-menu">
                 <div className="account-menu-heading">
                   <span className="account-menu-avatar">{initialsFor(user.name)}</span>
@@ -620,6 +661,17 @@ function Workspace() {
           </div>
         </div>
       </header>
+
+      {!isSignedIn && !guestBannerDismissed && (
+        <aside className="guest-mode-banner" aria-label="Guest mode">
+          <div className="guest-banner-copy">
+            <Zap size={15} aria-hidden="true" />
+            <span>Guest mode · Sign in to save your score trend, focus areas, and AI coach prompts.</span>
+          </div>
+          <button className="guest-banner-link" onClick={openSignIn}>Sign in <ArrowRight size={14} /></button>
+          <button className="guest-banner-dismiss" onClick={() => setGuestBannerDismissed(true)} aria-label="Dismiss guest mode message"><X size={15} /></button>
+        </aside>
+      )}
 
       <main className={`main-content ${screen === "home" ? "dashboard-main" : ""}`}>
         {screen === "home" && (
@@ -644,8 +696,8 @@ function Workspace() {
             setDrill={setDrill}
             year={year}
             setYear={setYear}
-            start={startChosenMode}
-            openPrompt={() => setPromptOpen(true)}
+            start={requestStartPractice}
+            openPrompt={requestOpenPrompt}
             prompt={coachPrompt}
             copyPrompt={copyPrompt}
           />
@@ -673,7 +725,7 @@ function Workspace() {
             filter={reviewFilter}
             setFilter={setReviewFilter}
             back={startNewTest}
-            openPrompt={() => setPromptOpen(true)}
+            openPrompt={requestOpenPrompt}
           />
         )}
         {screen !== "quiz" && (
@@ -695,14 +747,22 @@ function Workspace() {
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAuthDialog(); }}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <div className="modal-heading">
-              <div><span className="eyebrow">YOUR GATEWISE ACCOUNT</span><h2 id="auth-title">{authMode === "signUp" ? "Create your account" : "Welcome back"}</h2></div>
+              <div><span className="eyebrow">YOUR GATEWISE ACCOUNT</span><h2 id="auth-title">Save your GATE edge</h2></div>
               <button className="icon-button" onClick={closeAuthDialog} aria-label="Close sign-in dialog"><X size={18} /></button>
             </div>
             <p className="auth-intro">
               {isSupabaseConfigured
-                ? "Sign in securely with Supabase to sync your saved test history across devices."
-                : "Local mode keeps your profile and progress on this device. Supabase is not configured."}
+                ? "Create a free account to keep your preparation in sync."
+                : "Create a local profile to personalize this device."}
             </p>
+            <div className="auth-benefits">
+              <p>With an account, you can:</p>
+              <ul>
+                <li><Check size={14} />Track your score trend across tests</li>
+                <li><Check size={14} />Spot topics that need more focus</li>
+                <li><Check size={14} />Get personalized AI coach prompts</li>
+              </ul>
+            </div>
             <button className="auth-google-button" onClick={handleGoogleSignIn}>
               <span className="google-mark" aria-hidden="true">G</span>Continue with Google
             </button>
