@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/ai/questions/generate.ts": {
+      "maxDuration": 30
+    },
+    "api/ai/tutor/chat.ts": {
+      "maxDuration": 30
+    }
+  }
+}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDC VIMARSA Brand Preview</title>
+  <style>
+    :root { font-family: Inter, Segoe UI, sans-serif; }
+    body { margin: 0; padding: 40px; background: #dfe3ea; color: #09111f; }
+    main { max-width: 1160px; margin: 0 auto; display: grid; gap: 28px; }
+    h1 { margin: 0 0 4px; font-size: 26px; }
+    p { margin: 0; color: #606879; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .card { min-height: 260px; border-radius: 22px; display: grid; place-items: center; padding: 28px; box-sizing: border-box; }
+    .card.dark { background: #09111f; }
+    .card.light { background: #f7f8fc; border: 1px solid #dce1e9; }
+    .full { width: min(100%, 760px); }
+    .symbol { width: 180px; height: 180px; }
+    .icon-row { display: flex; align-items: flex-end; gap: 20px; }
+    .icon-row img { display: block; }
+    .icon-64 { width: 64px; height: 64px; }
+    .icon-32 { width: 32px; height: 32px; }
+    .label { margin-top: 14px; text-align: center; font-size: 12px; color: #8b92a1; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>MDC VIMARŚA — Direction A</h1>
+      <p>Luminous Inquiry Prism / Ancient Wisdom. Future Intelligence.</p>
+    </header>
+    <div class="grid">
+      <section class="card dark">
+        <img class="full" src="./vimarsa-primary.svg" alt="MDC VIMARSA full logo on dark">
+      </section>
+      <section class="card light">
+        <img class="full" src="./vimarsa-logo-transparent.svg" alt="MDC VIMARSA full logo on light">
+      </section>
+      <section class="card dark">
+        <div>
+          <img class="symbol" src="./vimarsa-symbol.svg" alt="VIMARSA standalone emblem">
+          <div class="label">Standalone emblem</div>
+        </div>
+      </section>
+      <section class="card light">
+        <div>
+          <div class="icon-row">
+            <img class="icon-64" src="./vimarsa-app-icon.svg" alt="64 pixel app icon">
+            <img class="icon-32" src="./vimarsa-app-icon.svg" alt="32 pixel app icon">
+          </div>
+          <div class="label">App/chat icon — 64px and 32px</div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

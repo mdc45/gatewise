@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-labelledby="title desc">
+  <title id="title">MDC VIMARŚA standalone symbol</title>
+  <desc id="desc">A geometric insight eye with three angular reflection arcs, a central knowledge point, and subtle artificial intelligence traces.</desc>
+  <defs>
+    <linearGradient id="violet" x1="22" y1="28" x2="158" y2="152" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9C7AFF"/>
+      <stop offset="1" stop-color="#6543D9"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="35" y1="145" x2="145" y2="35" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4EC9E8"/>
+      <stop offset="1" stop-color="#83E5F7"/>
+    </linearGradient>
+    <radialGradient id="gold" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#FFF2B4"/>
+      <stop offset=".42" stop-color="#D9B267"/>
+      <stop offset="1" stop-color="#A77A32"/>
+    </radialGradient>
+  </defs>
+  <rect width="180" height="180" rx="40" fill="#09111F"/>
+  <path d="M28 90 47 63 90 43l43 20 19 27-19 27-43 20-43-20Z" fill="none" stroke="url(#violet)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M42 90 58 69l32-15 32 15 16 21-16 21-32 15-32-15Z" fill="none" stroke="url(#cyan)" stroke-width="3.5" stroke-linejoin="round" opacity=".9"/>
+  <path d="M58 90 69 77l21-10 21 10 11 13-11 13-21 10-21-10Z" fill="none" stroke="#F0D99A" stroke-width="2.5" stroke-linejoin="round" opacity=".95"/>
+  <circle cx="90" cy="90" r="10" fill="url(#gold)" stroke="#FFF0B0" stroke-width="2"/>
+  <circle cx="90" cy="90" r="3" fill="#FFF8D8"/>
+  <path d="M28 90H18l-7-7M152 90h10l7-7" fill="none" stroke="#8B69E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+  <circle cx="11" cy="83" r="2.5" fill="#8B69E8"/>
+  <circle cx="169" cy="83" r="2.5" fill="#54CBEA"/>
+  <path d="M47 63 38 54M133 117l9 9" fill="none" stroke="#54CBEA" stroke-width="2" stroke-linecap="round" opacity=".72"/>
+</svg>

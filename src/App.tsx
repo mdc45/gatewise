@@ -14,6 +14,7 @@ import { buildCoachPrompt } from "./lib/coachPrompt";
 import { exportWorkspaceJSON, loadWorkspaceState, saveWorkspaceState } from "./lib/storage";
 import { buildQuestionGeneratorPrompt, parseQuestionImport } from "./utils/questionImport";
 import { selectQuestions } from "./utils/questionSelection";
+import { AiTutor } from "./components/AiTutor";
 import type { Attempt, Branch, Difficulty, Progress, Question, QuestionStatus, QuizDraft } from "./types";
 
 interface ProgressContextValue {
@@ -170,7 +171,7 @@ function Workspace() {
     user, isSupabaseConfigured, continueAsGuest, signInWithEmail, signUpWithEmail,
     signInWithGoogle, signOut, syncProgress
   } = useAuth();
-  const [screen, setScreen] = useState<"home" | "quiz" | "results">(() => initialDraft ? "quiz" : "home");
+  const [screen, setScreen] = useState<"home" | "quiz" | "results" | "ai">(() => initialDraft ? "quiz" : "home");
   const [draft, setDraft] = useState<QuizDraft | null>(() => initialDraft);
   const [lastAttempt, setLastAttempt] = useState<Attempt | null>(null);
   const [mode, setMode] = useState<"difficulty" | "topic" | "pyq">("difficulty");
@@ -189,7 +190,7 @@ function Workspace() {
   const [tick, setTick] = useState(Date.now());
   const [dark, setDark] = useState(() => initialTheme === "dark");
   const [authOpen, setAuthOpen] = useState(false);
-  const [authIntent, setAuthIntent] = useState<"practice" | "retry" | "coach" | "export" | null>(null);
+  const [authIntent, setAuthIntent] = useState<"practice" | "retry" | "coach" | "export" | "ai" | null>(null);
   const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -577,11 +578,12 @@ function Workspace() {
       showToast("Clipboard access failed. Select and copy the prompt manually.");
     }
   };
-  const runAuthIntent = (intent: "practice" | "retry" | "coach" | "export" | null) => {
+  const runAuthIntent = (intent: "practice" | "retry" | "coach" | "export" | "ai" | null) => {
     if (intent === "practice") startChosenMode();
     if (intent === "retry") startChosenMode(true);
     if (intent === "coach") setPromptOpen(true);
     if (intent === "export") void copyPromptNow();
+    if (intent === "ai") setScreen("ai");
   };
   const requestAuthIntent = (intent: "practice" | "coach") => {
     if (isSignedIn) {
@@ -605,6 +607,16 @@ function Workspace() {
     setAuthOpen(true);
   };
   const requestOpenPrompt = () => requestAuthIntent("coach");
+  const openAiTutor = () => {
+    if (isSignedIn) {
+      setScreen("ai");
+      return;
+    }
+    setAuthIntent("ai");
+    setAuthMode("signIn");
+    setAuthMessage("");
+    setAuthOpen(true);
+  };
   const openSignIn = () => {
     setAuthIntent(null);
     setAuthMode("signIn");
@@ -644,7 +656,12 @@ function Workspace() {
       setAuthIntent(null);
       showToast(user?.isRemote || isSupabaseConfigured ? "Signed in. Syncing your saved test history." : "Your local profile is ready.");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not complete email authentication.";
+      const rawMessage = error instanceof Error ? error.message : "Could not complete email authentication.";
+      const message = rawMessage === "Invalid login credentials"
+        ? "Email or password is incorrect. Check the details or create a new account."
+        : rawMessage.toLowerCase().includes("email not confirmed")
+          ? "Your email is not confirmed yet. Open the confirmation email from Supabase, then sign in."
+          : rawMessage;
       setAuthMessage(message);
     }
   };
@@ -663,7 +680,7 @@ function Workspace() {
       continueAsGuest();
       setPassword("");
       setAuthOpen(false);
-      runAuthIntent(authIntent);
+      if (authIntent !== "ai") runAuthIntent(authIntent);
       setAuthIntent(null);
       if (!authIntent) showToast("Continuing as a guest.");
     } catch (error) {
@@ -792,6 +809,7 @@ function Workspace() {
             questionCount={questionBank.length}
             importedCount={customQuestions.length}
             openPrompt={requestOpenPrompt}
+            openAiTutor={openAiTutor}
             prompt={coachPrompt}
             copyPrompt={copyPrompt}
           />
@@ -822,6 +840,14 @@ function Workspace() {
             openPrompt={requestOpenPrompt}
           />
         )}
+        {screen === "ai" && (
+          <AiTutor
+            signedIn={Boolean(isSignedIn)}
+            onSignIn={openSignIn}
+            onBack={startNewTest}
+            branch={branch}
+          />
+        )}
         {screen !== "quiz" && (
           <footer className="site-footer">
             <div className="footer-brand">
@@ -845,9 +871,11 @@ function Workspace() {
               <button className="icon-button" onClick={closeAuthDialog} aria-label="Close sign-in dialog"><X size={18} /></button>
             </div>
             <p className="auth-intro">
-              {isSupabaseConfigured
-                ? "Create a free account to keep your preparation in sync."
-                : "Create a local profile to personalize this device."}
+              {authIntent === "ai"
+                ? "Sign in to use MDC VIMARŚA. The tutor requires a secure account and cannot access progress in Guest mode."
+                : isSupabaseConfigured
+                  ? "Create a free account to keep your preparation in sync."
+                  : "Create a local profile to personalize this device."}
             </p>
             <div className="auth-benefits">
               <p>With an account, you can:</p>
@@ -874,7 +902,9 @@ function Workspace() {
             <button className="auth-guest-button" onClick={() => { setAuthMode((mode) => mode === "signUp" ? "signIn" : "signUp"); setAuthMessage(""); }}>
               {authMode === "signUp" ? "Already have an account? Sign in" : "New to GATEwise? Create an account"}
             </button>
-            <button className="auth-guest-button" onClick={handleContinueAsGuest}>Continue as Guest</button>
+            {authIntent !== "ai" && (
+              <button className="auth-guest-button" onClick={handleContinueAsGuest}>Continue as Guest</button>
+            )}
             <p className="auth-local-note">
               {isSupabaseConfigured
                 ? "Credentials are handled by Supabase Auth; GATEwise never stores your password."
@@ -968,6 +998,22 @@ function Workspace() {
         </div>
       )}
       {toast && <div className="toast"><CheckCircle2 size={17} />{toast}</div>}
+      {screen !== "ai" && (
+        <button
+          className="mdc-ai-float"
+          type="button"
+          onClick={openAiTutor}
+          aria-label="Open MDC VIMARŚA"
+        >
+          <span className="mdc-ai-float-reveal">
+            <img className="mdc-ai-float-logo" src="/branding/vimarsa-symbol-transparent.svg" alt="" />
+            <span className="mdc-ai-float-name">
+              <small>MDC</small>
+              <strong>VIMARŚA</strong>
+            </span>
+          </span>
+        </button>
+      )}
     </div>
   );
 }
@@ -1000,6 +1046,7 @@ interface DashboardProps {
   questionCount: number;
   importedCount: number;
   openPrompt: () => void;
+  openAiTutor: () => void;
   prompt: string;
   copyPrompt: () => void;
 }
@@ -1020,7 +1067,12 @@ function Dashboard(props: DashboardProps) {
           <h1>Build your GATE edge.</h1>
           <p>Practice with purpose. Learn from every question.</p>
         </div>
-        <button className="button button-quiet" onClick={props.openPrompt}><Zap size={16} /> Export AI coach prompt</button>
+        <div className="welcome-actions">
+          <button className="button button-quiet" onClick={props.openPrompt}><Zap size={16} /> Export AI coach prompt</button>
+          <button className="button button-outline mdc-vimarsa-entry" onClick={props.openAiTutor}>
+            <img className="mdc-ai-entry-logo" src="/branding/vimarsa-app-icon.svg" alt="" /> MDC VIMARŚA
+          </button>
+        </div>
       </section>
       <section className="stats-grid panel">
         <StatCard icon={<ListChecks size={17} />} label="Questions attempted" value={<CountUp value={props.summary.attempted} format={(value) => Math.round(value).toLocaleString()} />} detail={`${props.attempts.length} test${props.attempts.length === 1 ? "" : "s"} completed`} />
@@ -1104,8 +1156,9 @@ function Dashboard(props: DashboardProps) {
             ) : <EmptyState text="Keep practicing to reveal the topics that need a little more focus." />}
       </section>
       <section className="panel coach-banner scroll-reveal">
-        <div className="coach-spark"><Zap size={19} /></div><div className="coach-copy"><span className="eyebrow">YOUR PROGRESS, READY TO GO FURTHER</span><h2>Get personalized coaching from any AI.</h2><p>Turn your results into a focused revision plan and targeted practice.</p></div>
-        <button className="button button-secondary" onClick={props.openPrompt}><Copy size={16} /> Open progress prompt</button>
+        <img className="mdc-ai-coach-logo" src="/branding/vimarsa-app-icon.svg" alt="" />
+        <div className="coach-copy"><span className="eyebrow">YOUR PROGRESS, READY TO GO FURTHER</span><h2>Get personalized coaching from MDC VIMARŚA.</h2><p>Turn your results into a focused revision plan and targeted practice.</p></div>
+        <button className="button button-secondary" onClick={props.openAiTutor}>Open MDC VIMARŚA</button>
       </section>
     </div>
   );

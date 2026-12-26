@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MDC VIMARŚA favicon">
+  <rect width="64" height="64" rx="15" fill="#09111F"/>
+  <path d="M9 32l7-10 16-7 16 7 7 10-7 10-16 7-16-7Z" fill="none" stroke="#9C7AFF" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M16 32l6-7 10-5 10 5 6 7-6 7-10 5-10-5Z" fill="none" stroke="#63D8EF" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 32l4-4 4-2 4 2 4 4-4 4-4 2-4-2Z" fill="none" stroke="#E1C276" stroke-width="1.5" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="4" fill="#DDB968" stroke="#FFF0B0" stroke-width="1"/>
+  <circle cx="32" cy="32" r="1.2" fill="#FFF8D8"/>
+  <path d="M9 32H5M55 32h4" stroke="#8165DA" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
