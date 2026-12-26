@@ -1,4 +1,4 @@
-import type { ProviderRequest } from "./gemini";
+import type { ProviderRequest } from "./gemini.js";
 
 export async function callGroq(request: ProviderRequest): Promise<{ text: string; model: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim();

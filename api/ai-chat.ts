@@ -1,8 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { authenticateBearer } from "./_lib/auth";
-import { callGemini } from "./_lib/providers/gemini";
-import { callGroq } from "./_lib/providers/groq";
-import { getSupabaseAdmin } from "./_lib/supabaseAdmin";
+import { authenticateBearer } from "./_lib/auth.js";
+import { callGemini } from "./_lib/providers/gemini.js";
+import { callGroq } from "./_lib/providers/groq.js";
+import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
 
 interface ApiRequest {
   method?: string;
@@ -36,6 +36,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function statusFrom(error: unknown): number | undefined {
+  if (!isRecord(error) || typeof error.status !== "number") return undefined;
+  return error.status;
+}
+
+function logFailure(
+  stage: string,
+  provider: string,
+  category: string,
+  httpStatus: number,
+  upstreamHttpStatus: number | null
+) {
+  console.error("[ai-chat]", JSON.stringify({ category, provider, httpStatus, upstreamHttpStatus, stage }));
+}
+
+function failureCategory(stage: string, status: number | undefined): string {
+  if (stage === "provider_request") {
+    if (status === 429) return "provider_quota_exhausted";
+    if (status === 503) return "provider_not_configured";
+    if (status === 401 || status === 403) return "provider_auth_rejected";
+    if (status !== undefined && status >= 500) return "provider_upstream_error";
+    return status === undefined ? "provider_network_or_response_error" : "provider_request_rejected";
+  }
+  if (stage.startsWith("supabase_")) return "supabase_operation_failed";
+  return "internal_error";
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   configureCors(res);
   if (req.method === "OPTIONS") {
@@ -49,23 +76,37 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const contentLength = Number(req.headers["content-length"] || 0);
   if (contentLength > MAX_BODY_BYTES) return json(res, 413, { error: "Request is too large." });
 
+  let stage = "authentication";
+  let provider = "unknown";
   const auth = await authenticateBearer(req.headers.authorization);
-  if (!auth.user) return json(res, auth.status ?? 401, { error: auth.error });
+  if (!auth.user) {
+    const status = auth.status ?? 401;
+    if (status >= 500) {
+      const category = auth.error === "The server database service is not configured."
+        ? "supabase_server_configuration_missing"
+        : "authentication_service_unavailable";
+      logFailure(stage, provider, category, status, null);
+    }
+    return json(res, status, { error: auth.error });
+  }
 
   const body = isRecord(req.body) ? req.body : {};
   const message = typeof body.message === "string" ? body.message.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
-  const provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "gemini";
+  provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "gemini";
   const conversationId = typeof body.conversationId === "string" ? body.conversationId.trim() : "";
   if (!message) return json(res, 400, { error: "message is required." });
   if (provider !== "gemini" && provider !== "groq") {
     return json(res, 400, { error: "provider must be gemini or groq." });
   }
 
-  const admin = getSupabaseAdmin();
   let activeConversationId = conversationId;
 
   try {
+    stage = "supabase_initialize";
+    const admin = getSupabaseAdmin();
+
     if (activeConversationId) {
+      stage = "supabase_conversation_lookup";
       const { data: conversation, error } = await admin
         .from("ai_conversations")
         .select("id, branch")
@@ -75,12 +116,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (error) throw error;
       if (!conversation) return json(res, 404, { error: "Conversation not found." });
     } else {
-      const { data: profile } = await admin
+      stage = "supabase_profile_lookup";
+      const { data: profile, error: profileError } = await admin
         .from("profiles")
         .select("branch")
         .eq("id", auth.user.id)
         .maybeSingle();
+      if (profileError) throw profileError;
       const branch = typeof profile?.branch === "string" ? profile.branch : "EE";
+
+      stage = "supabase_conversation_create";
       const { data: conversation, error } = await admin
         .from("ai_conversations")
         .insert({ user_id: auth.user.id, title: "MDC GATE Tutor", branch })
@@ -90,7 +135,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       activeConversationId = conversation.id as string;
     }
 
-    await admin
+    stage = "supabase_user_message_insert";
+    const { error: userMessageError } = await admin
       .from("ai_messages")
       .insert({
         conversation_id: activeConversationId,
@@ -99,14 +145,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         provider,
         model_name: provider === "gemini" ? "gemini-2.5-flash" : "llama-3.3-70b-versatile"
       });
+    if (userMessageError) throw userMessageError;
 
-    const { data: profile } = await admin
+    stage = "supabase_profile_lookup";
+    const { data: profile, error: profileError } = await admin
       .from("profiles")
       .select("branch")
       .eq("id", auth.user.id)
       .maybeSingle();
+    if (profileError) throw profileError;
     const branch = typeof profile?.branch === "string" ? profile.branch : "EE";
 
+    stage = "supabase_test_sessions_lookup";
     const { data: sessions, error: sessionsError } = await admin
       .from("test_sessions")
       .select("branch,score,max_score,accuracy,total_ms,question_ids,answers,times,completed_at")
@@ -116,6 +166,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       .limit(10);
     if (sessionsError) throw sessionsError;
 
+    stage = "supabase_student_attempts_lookup";
     const { data: attempts, error: attemptsError } = await admin
       .from("student_question_attempts")
       .select("question_id,is_correct,marks_awarded,time_taken_ms,attempted_at")
@@ -127,6 +178,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const questionIds = [...new Set((attempts ?? []).map((attempt) => attempt.question_id).filter(Boolean))] as string[];
     let questions: Array<{ id: string; subject: string; topic: string; question_text: string }> = [];
     if (questionIds.length) {
+      stage = "supabase_question_lookup";
       const { data: questionRows, error: questionsError } = await admin
         .from("questions")
         .select("id,subject,topic,question_text")
@@ -152,13 +204,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       "Use only this evidence. Do not invent scores, accuracy, weak topics, or question history."
     ].join("\n");
 
-    const { data: historyRows } = await admin
+    stage = "supabase_conversation_history_lookup";
+    const { data: historyRows, error: historyError } = await admin
       .from("ai_messages")
       .select("role,content")
       .eq("conversation_id", activeConversationId)
       .neq("role", "system")
       .order("created_at", { ascending: true })
       .limit(21);
+    if (historyError) throw historyError;
     const history = (historyRows ?? [])
       .filter((row) => row.role === "user" || row.role === "assistant")
       .slice(-20)
@@ -184,12 +238,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       `Real student progress context:\n${progressContext}`
     ].join("\n\n");
 
+    stage = "provider_request";
     const providerResult = provider === "gemini"
       ? await callGemini({ systemPrompt, messages: history, jsonMode: false })
       : await callGroq({ systemPrompt, messages: history, jsonMode: false });
-    if (!providerResult.text) throw new Error("The AI provider returned an empty response.");
+    if (!providerResult.text) {
+      throw Object.assign(new Error("Empty provider response."), { status: 502 });
+    }
 
-    await admin
+    stage = "supabase_assistant_message_insert";
+    const { error: assistantMessageError } = await admin
       .from("ai_messages")
       .insert({
         conversation_id: activeConversationId,
@@ -198,11 +256,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         provider,
         model_name: providerResult.model
       });
-    await admin
+    if (assistantMessageError) throw assistantMessageError;
+
+    stage = "supabase_conversation_update";
+    const { error: conversationUpdateError } = await admin
       .from("ai_conversations")
       .update({ updated_at: new Date().toISOString() })
       .eq("id", activeConversationId)
       .eq("user_id", auth.user.id);
+    if (conversationUpdateError) throw conversationUpdateError;
 
     return json(res, 200, {
       conversationId: activeConversationId,
@@ -212,12 +274,23 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       model: providerResult.model
     });
   } catch (error) {
-    const status = typeof (error as { status?: unknown })?.status === "number"
-      ? (error as { status: number }).status
-      : 502;
-    if (status === 429) return json(res, 429, { error: "The AI provider quota is exhausted.", code: "QUOTA_EXHAUSTED" });
-    if (status === 503) return json(res, 503, { error: "The selected AI provider is not configured.", code: "PROVIDER_NOT_CONFIGURED" });
-    if (status === 401 || status === 403) return json(res, 502, { error: "The AI provider rejected its credentials.", code: "PROVIDER_AUTH_ERROR" });
-    return json(res, status >= 400 && status < 600 ? status : 500, { error: "The AI tutor could not complete the request." });
+    const status = statusFrom(error);
+    const category = failureCategory(stage, status);
+    const responseStatus = stage === "provider_request"
+      ? status === 429 ? 429 : status === 503 ? 503 : 502
+      : 500;
+    logFailure(stage, provider, category, responseStatus, status ?? null);
+
+    if (stage === "provider_request") {
+      if (status === 429) return json(res, 429, { error: "The AI provider quota is exhausted. Try again later.", code: "QUOTA_EXHAUSTED" });
+      if (status === 503) return json(res, 503, { error: "The selected AI provider is not configured.", code: "PROVIDER_NOT_CONFIGURED" });
+      if (status === 401 || status === 403) return json(res, 502, { error: "The AI provider rejected its credentials.", code: "PROVIDER_AUTH_ERROR" });
+      return json(res, 502, { error: "The AI provider could not complete the request. Please try again.", code: "PROVIDER_ERROR" });
+    }
+
+    if (stage.startsWith("supabase_")) {
+      return json(res, 500, { error: "MDC VIMARŚA could not load or save conversation data.", code: "SUPABASE_OPERATION_FAILED" });
+    }
+    return json(res, 500, { error: "The AI tutor could not complete the request.", code: "INTERNAL_ERROR" });
   }
 }
