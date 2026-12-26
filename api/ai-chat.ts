@@ -1,8 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { authenticateBearer } from "../../_lib/auth";
-import { callGemini } from "../../_lib/providers/gemini";
-import { callGroq } from "../../_lib/providers/groq";
-import { getSupabaseAdmin } from "../../_lib/supabaseAdmin";
+import { authenticateBearer } from "./_lib/auth";
+import { callGemini } from "./_lib/providers/gemini";
+import { callGroq } from "./_lib/providers/groq";
+import { getSupabaseAdmin } from "./_lib/supabaseAdmin";
 
 interface ApiRequest {
   method?: string;
@@ -206,6 +206,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     return json(res, 200, {
       conversationId: activeConversationId,
+      text: providerResult.text,
       reply: providerResult.text,
       provider,
       model: providerResult.model
