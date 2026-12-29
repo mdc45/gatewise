@@ -10,17 +10,29 @@ interface ChatMessage {
 
 interface AiTutorProps {
   signedIn: boolean;
+  userId?: string | null;
   onSignIn: () => void;
   onBack: () => void;
   branch: string;
 }
 
-const HISTORY_KEY = "mdc_ai_tutor_history_v1";
+const HISTORY_KEY_PREFIX = "mdc_ai_tutor_history_v1";
+const CONVERSATION_KEY_PREFIX = "mdc_ai_tutor_conversation_v1";
 const MAX_HISTORY = 20;
 
-function readHistory(): ChatMessage[] {
+function historyKeyFor(userId?: string | null): string {
+  const normalized = typeof userId === "string" ? userId.trim() : "";
+  return normalized ? `${HISTORY_KEY_PREFIX}:${normalized}` : HISTORY_KEY_PREFIX;
+}
+
+function conversationKeyFor(userId?: string | null): string {
+  const normalized = typeof userId === "string" ? userId.trim() : "";
+  return normalized ? `${CONVERSATION_KEY_PREFIX}:${normalized}` : CONVERSATION_KEY_PREFIX;
+}
+
+function readHistory(storageKey: string): ChatMessage[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? "[]") as unknown;
+    const parsed = JSON.parse(window.localStorage.getItem(storageKey) ?? "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is ChatMessage =>
       typeof item === "object" && item !== null
@@ -29,6 +41,14 @@ function readHistory(): ChatMessage[] {
     ).slice(-MAX_HISTORY);
   } catch {
     return [];
+  }
+}
+
+function readConversationId(storageKey: string): string {
+  try {
+    return window.localStorage.getItem(storageKey)?.trim() ?? "";
+  } catch {
+    return "";
   }
 }
 
@@ -48,16 +68,47 @@ function renderText(text: string): ReactNode {
   });
 }
 
-export function AiTutor({ signedIn, onSignIn, onBack, branch }: AiTutorProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>(readHistory);
+export function AiTutor({ signedIn, userId, onSignIn, onBack, branch }: AiTutorProps) {
+  const historyKey = historyKeyFor(userId);
+  const conversationKey = conversationKeyFor(userId);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => readHistory(historyKey));
+  const [conversationId, setConversationId] = useState<string>(() => readConversationId(conversationKey));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const activeKeyRef = useRef(historyKey);
 
   useEffect(() => {
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(messages.slice(-MAX_HISTORY)));
-  }, [messages]);
+    if (activeKeyRef.current !== historyKey) {
+      activeKeyRef.current = historyKey;
+      setMessages(readHistory(historyKey));
+      setConversationId(readConversationId(conversationKey));
+      setError("");
+    }
+  }, [conversationKey, historyKey]);
+
+  useEffect(() => {
+    if (activeKeyRef.current !== historyKey) return;
+    try {
+      window.localStorage.setItem(historyKey, JSON.stringify(messages.slice(-MAX_HISTORY)));
+    } catch {
+      // Ignore storage quota / privacy-mode write errors without crashing the chat UI.
+    }
+  }, [historyKey, messages]);
+
+  useEffect(() => {
+    if (activeKeyRef.current !== historyKey) return;
+    try {
+      if (conversationId) {
+        window.localStorage.setItem(conversationKey, conversationId);
+      } else {
+        window.localStorage.removeItem(conversationKey);
+      }
+    } catch {
+      // Ignore storage write errors.
+    }
+  }, [conversationId, conversationKey, historyKey]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -90,12 +141,25 @@ export function AiTutor({ signedIn, onSignIn, onBack, branch }: AiTutorProps) {
         },
         body: JSON.stringify({
           message,
-          history: messages.slice(-10)
+          ...(conversationId ? { conversationId } : {})
         })
       });
-      const payload = await response.json().catch(() => ({})) as { text?: string; error?: string };
-      if (!response.ok) throw new Error(payload.error || "The AI tutor could not complete the request.");
+      const payload = await response.json().catch(() => ({})) as {
+        text?: string;
+        conversationId?: string;
+        error?: string;
+        code?: string;
+      };
+      if (!response.ok) {
+        if (response.status === 404 && payload.code === "CONVERSATION_NOT_FOUND") {
+          setConversationId("");
+        }
+        throw new Error(payload.error || "The AI tutor could not complete the request.");
+      }
       if (!payload.text) throw new Error("The AI tutor returned an empty response.");
+      if (typeof payload.conversationId === "string" && payload.conversationId.trim()) {
+        setConversationId(payload.conversationId.trim());
+      }
       setMessages((current) => [...current, { role: "assistant", content: payload.text ?? "" }]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The AI tutor could not complete the request.");
@@ -106,8 +170,14 @@ export function AiTutor({ signedIn, onSignIn, onBack, branch }: AiTutorProps) {
 
   const clearConversation = () => {
     setMessages([]);
+    setConversationId("");
     setError("");
-    window.localStorage.removeItem(HISTORY_KEY);
+    try {
+      window.localStorage.removeItem(historyKey);
+      window.localStorage.removeItem(conversationKey);
+    } catch {
+      // Ignore storage removal errors.
+    }
   };
 
   return (

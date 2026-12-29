@@ -11,13 +11,20 @@ import {
 import { BRANCHES, QUESTIONS, subjectsForBranch, subtopicsForTopic, topicsForSubject } from "./data/questions";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { buildCoachPrompt } from "./lib/coachPrompt";
-import { exportWorkspaceJSON, loadWorkspaceState, saveWorkspaceState } from "./lib/storage";
+import {
+  backupLegacyWorkspaceOnce,
+  exportWorkspaceJSON,
+  loadWorkspaceState,
+  saveWorkspaceState,
+  workspaceStorageKey
+} from "./lib/storage";
 import { buildQuestionGeneratorPrompt, parseQuestionImport } from "./utils/questionImport";
 import { selectQuestions } from "./utils/questionSelection";
 import { AiTutor } from "./components/AiTutor";
 import type { Attempt, Branch, Difficulty, Progress, Question, QuestionStatus, QuizDraft } from "./types";
 
 interface ProgressContextValue {
+  storageKey: string;
   progress: Progress;
   setProgress: Dispatch<SetStateAction<Progress>>;
   initialDraft: QuizDraft | null;
@@ -30,14 +37,14 @@ interface ProgressContextValue {
 
 const ProgressContext = createContext<ProgressContextValue | null>(null);
 
-function ProgressProvider({ children }: { children: ReactNode }) {
-  const [savedState] = useState(loadWorkspaceState);
+function ProgressProvider({ storageKey, children }: { storageKey: string; children: ReactNode }) {
+  const [savedState] = useState(() => loadWorkspaceState(storageKey));
   const [progress, setProgress] = useState(savedState.progress);
   const [customQuestions, setCustomQuestions] = useState(savedState.customQuestions);
   const [seenQuestionIds, setSeenQuestionIds] = useState(savedState.seenQuestionIds);
   return (
     <ProgressContext.Provider value={{
-      progress, setProgress, initialDraft: savedState.draft, initialTheme: savedState.theme,
+      storageKey, progress, setProgress, initialDraft: savedState.draft, initialTheme: savedState.theme,
       customQuestions, setCustomQuestions, seenQuestionIds, setSeenQuestionIds
     }}>
       {children}
@@ -159,19 +166,50 @@ function initialsFor(name: string): string {
 }
 
 function App() {
-  return <AuthProvider><ProgressProvider><Workspace /></ProgressProvider></AuthProvider>;
+  return <AuthProvider><WorkspaceHost /></AuthProvider>;
 }
 
-function Workspace() {
+function WorkspaceHost() {
+  const { user, authLoading } = useAuth();
+  const [pendingScreen, setPendingScreen] = useState<"ai" | null>(null);
+  const storageKey = workspaceStorageKey(user?.isRemote ? user.id : null);
+
+  useEffect(() => {
+    backupLegacyWorkspaceOnce();
+  }, []);
+
+  return (
+    <ProgressProvider key={storageKey} storageKey={storageKey}>
+      <Workspace
+        authLoading={authLoading}
+        pendingScreen={pendingScreen}
+        clearPendingScreen={() => setPendingScreen(null)}
+        setPendingScreen={setPendingScreen}
+      />
+    </ProgressProvider>
+  );
+}
+
+interface WorkspaceProps {
+  authLoading: boolean;
+  pendingScreen: "ai" | null;
+  clearPendingScreen: () => void;
+  setPendingScreen: (screen: "ai" | null) => void;
+}
+
+function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingScreen }: WorkspaceProps) {
   const {
-    progress, setProgress, initialDraft, initialTheme,
+    storageKey, progress, setProgress, initialDraft, initialTheme,
     customQuestions, setCustomQuestions, seenQuestionIds, setSeenQuestionIds
   } = useProgress();
   const {
     user, isSupabaseConfigured, continueAsGuest, signInWithEmail, signUpWithEmail,
     signInWithGoogle, signOut, syncProgress
   } = useAuth();
-  const [screen, setScreen] = useState<"home" | "quiz" | "results" | "ai">(() => initialDraft ? "quiz" : "home");
+  const [screen, setScreen] = useState<"home" | "quiz" | "results" | "ai">(() => {
+    if (pendingScreen === "ai") return "ai";
+    return initialDraft ? "quiz" : "home";
+  });
   const [draft, setDraft] = useState<QuizDraft | null>(() => initialDraft);
   const [lastAttempt, setLastAttempt] = useState<Attempt | null>(null);
   const [mode, setMode] = useState<"difficulty" | "topic" | "pyq">("difficulty");
@@ -194,6 +232,7 @@ function Workspace() {
   const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState<"signIn" | "signUp">("signIn");
@@ -203,17 +242,25 @@ function Workspace() {
   const accountControlRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (pendingScreen === "ai") {
+      setScreen("ai");
+      clearPendingScreen();
+    }
+  }, [clearPendingScreen, pendingScreen]);
+
+  useEffect(() => {
     if (screen !== "quiz" || !draft) return;
     const timer = window.setInterval(() => setTick(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [screen, draft]);
   useEffect(() => {
+    if (authLoading) return;
     const persist = () => {
       const currentDraft = screen === "quiz" && draft ? checkpointDraft(draft, Date.now()) : draft;
       saveWorkspaceState({
         progress, theme: dark ? "dark" : "light", draft: currentDraft,
         customQuestions, seenQuestionIds
-      });
+      }, storageKey);
     };
     persist();
     if (screen !== "quiz" || !draft) return;
@@ -223,7 +270,7 @@ function Workspace() {
       window.clearInterval(interval);
       window.removeEventListener("pagehide", persist);
     };
-  }, [customQuestions, dark, draft, progress, screen, seenQuestionIds]);
+  }, [authLoading, customQuestions, dark, draft, progress, screen, seenQuestionIds, storageKey]);
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 3000);
@@ -294,14 +341,16 @@ function Workspace() {
     setSubtopic("");
   };
 
+  const remoteUserId = user?.isRemote ? user.id : null;
   const showToast = (message: string) => setToast(message);
   useEffect(() => {
-    if (!user?.isRemote) return;
+    if (authLoading || !remoteUserId) return;
+    if (storageKey !== workspaceStorageKey(remoteUserId)) return;
     void syncProgress(progress).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Could not sync your progress.";
       showToast(`Supabase sync failed: ${message}`);
     });
-  }, [progress, syncProgress, user]);
+  }, [authLoading, progress, remoteUserId, storageKey, syncProgress]);
 
   const startQuiz = (selected: Question[], label: string) => {
     if (!selected.length) {
@@ -463,7 +512,7 @@ function Workspace() {
     saveWorkspaceState({
       progress: updatedProgress, theme: dark ? "dark" : "light", draft: null,
       customQuestions, seenQuestionIds
-    });
+    }, storageKey);
     setProgress(updatedProgress);
     setLastAttempt(attempt);
     setDraft(null);
@@ -558,7 +607,7 @@ function Workspace() {
       const saved = saveWorkspaceState({
         progress, theme: dark ? "dark" : "light", draft,
         customQuestions: nextCustomQuestions, seenQuestionIds
-      });
+      }, storageKey);
       if (!saved) throw new Error("Could not save the imported questions. Free up browser storage and try again.");
       setCustomQuestions(nextCustomQuestions);
       setImportJson("");
@@ -643,18 +692,32 @@ function Workspace() {
     setAuthIntent(null);
     setPassword("");
     setAuthMessage("");
+    setAuthNotice("");
   };
   const handleEmailSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthMessage("");
+    setAuthNotice("");
     try {
-      if (authMode === "signUp") await signUpWithEmail(email.trim(), password);
-      else await signInWithEmail(email.trim(), password);
+      if (authMode === "signUp") {
+        const result = await signUpWithEmail(email.trim(), password);
+        if (result.needsEmailConfirmation) {
+          setPassword("");
+          setAuthNotice("Check your email to confirm your account, then sign in.");
+          return;
+        }
+      } else {
+        await signInWithEmail(email.trim(), password);
+      }
       setPassword("");
       setAuthOpen(false);
-      runAuthIntent(authIntent);
+      if (authIntent === "ai") {
+        setPendingScreen("ai");
+      } else {
+        runAuthIntent(authIntent);
+      }
       setAuthIntent(null);
-      showToast(user?.isRemote || isSupabaseConfigured ? "Signed in. Syncing your saved test history." : "Your local profile is ready.");
+      showToast(isSupabaseConfigured ? "Signed in. Syncing your account workspace." : "Your local profile is ready.");
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : "Could not complete email authentication.";
       const message = rawMessage === "Invalid login credentials"
@@ -768,7 +831,7 @@ function Workspace() {
         </div>
       </header>
 
-      {!isSignedIn && !guestBannerDismissed && (
+      {!authLoading && !isSignedIn && !guestBannerDismissed && (
         <aside className="guest-mode-banner" aria-label="Guest mode">
           <div className="guest-banner-copy">
             <Zap size={15} aria-hidden="true" />
@@ -843,6 +906,7 @@ function Workspace() {
         {screen === "ai" && (
           <AiTutor
             signedIn={Boolean(isSignedIn)}
+            userId={user?.isRemote ? user.id : user?.id ?? null}
             onSignIn={openSignIn}
             onBack={startNewTest}
             branch={branch}
@@ -896,10 +960,11 @@ function Workspace() {
               <label>Password
                 <input className="auth-password" type="password" autoComplete={authMode === "signUp" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter a password" required />
               </label>
+              {authNotice && <p className="privacy-note" role="status">{authNotice}</p>}
               {authMessage && <p className="auth-error" role="alert">{authMessage}</p>}
               <button className="button button-primary auth-submit" type="submit">{authMode === "signUp" ? "Create account" : "Sign in with email"}</button>
             </form>
-            <button className="auth-guest-button" onClick={() => { setAuthMode((mode) => mode === "signUp" ? "signIn" : "signUp"); setAuthMessage(""); }}>
+            <button className="auth-guest-button" onClick={() => { setAuthMode((mode) => mode === "signUp" ? "signIn" : "signUp"); setAuthMessage(""); setAuthNotice(""); }}>
               {authMode === "signUp" ? "Already have an account? Sign in" : "New to GATEwise? Create an account"}
             </button>
             {authIntent !== "ai" && (

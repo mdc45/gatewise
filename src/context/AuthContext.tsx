@@ -24,12 +24,17 @@ export interface AuthService {
   signOut(): void;
 }
 
+export interface SignUpResult {
+  needsEmailConfirmation: boolean;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
+  authLoading: boolean;
   isSupabaseConfigured: boolean;
   continueAsGuest(): void;
   signInWithEmail(email: string, password: string): Promise<void>;
-  signUpWithEmail(email: string, password: string): Promise<void>;
+  signUpWithEmail(email: string, password: string): Promise<SignUpResult>;
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;
   syncProgress(progress: Progress): Promise<void>;
@@ -148,19 +153,37 @@ function toSessionRow(userId: string, attempt: Attempt) {
   };
 }
 
+function safeClearLocalUser(): void {
+  try {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch (error) {
+    console.error("Could not remove the local GATEwise account.", error);
+  }
+}
+
 export function AuthProvider({ children, service = localAuthService }: { children: ReactNode; service?: AuthService }) {
   const [user, setUser] = useState<AuthUser | null>(() => service.restore());
+  const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(supabase && authSupabaseConfigured));
+
+  const remoteUserId = user?.isRemote ? user.id : null;
+  const remoteUserEmail = user?.isRemote ? user.email : null;
+  const remoteUserName = user?.isRemote ? user.name : null;
 
   useEffect(() => {
-    if (!supabase || !authSupabaseConfigured) return;
+    if (!supabase || !authSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
     let active = true;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (session?.user) {
+        safeClearLocalUser();
         setUser(toAuthUser(session.user));
       } else {
         setUser((current) => current?.isRemote ? null : current);
       }
+      setAuthLoading(false);
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -169,9 +192,14 @@ export function AuthProvider({ children, service = localAuthService }: { childre
         console.error("Could not restore the Supabase session.", error);
         return;
       }
-      if (data.session?.user) setUser(toAuthUser(data.session.user));
+      if (data.session?.user) {
+        safeClearLocalUser();
+        setUser(toAuthUser(data.session.user));
+      }
     }).catch((error: unknown) => {
       console.error("Could not restore the Supabase session.", error);
+    }).finally(() => {
+      if (active) setAuthLoading(false);
     });
 
     return () => {
@@ -188,21 +216,24 @@ export function AuthProvider({ children, service = localAuthService }: { childre
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
     if (!data.user) throw new Error("Supabase did not return a signed-in user.");
-    clearLocalUser();
+    safeClearLocalUser();
     setUser(toAuthUser(data.user));
   }, [service]);
 
-  const signUpWithEmail = useCallback(async (email: string, password: string) => {
+  const signUpWithEmail = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
     if (!supabase || !authSupabaseConfigured) {
       setUser(await service.signUpWithEmail(email, password));
-      return;
+      return { needsEmailConfirmation: false };
     }
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) throw error;
     if (!data.user) throw new Error("Supabase did not return a user for this sign-up.");
-    if (!data.session) throw new Error("Check your email to confirm your account, then sign in.");
-    clearLocalUser();
+    if (!data.session) {
+      return { needsEmailConfirmation: true };
+    }
+    safeClearLocalUser();
     setUser(toAuthUser(data.user));
+    return { needsEmailConfirmation: false };
   }, [service]);
 
   const signInWithGoogle = useCallback(async () => {
@@ -221,28 +252,37 @@ export function AuthProvider({ children, service = localAuthService }: { childre
   }, [service]);
 
   const signOut = useCallback(async () => {
-    if (user?.isRemote && supabase) {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
+    let remoteError: unknown = null;
+    try {
+      if (remoteUserId && supabase) {
+        const { error } = await supabase.auth.signOut();
+        if (error) remoteError = error;
+      }
+    } finally {
+      try {
+        service.signOut();
+      } catch (localError) {
+        console.error("Could not clear local auth profile during sign-out.", localError);
+      }
+      setUser(null);
     }
-    service.signOut();
-    setUser(null);
-  }, [service, user]);
+    if (remoteError) throw remoteError;
+  }, [remoteUserId, service]);
 
   const syncProgress = useCallback(async (progress: Progress) => {
-    if (!supabase || !authSupabaseConfigured || !user?.isRemote) return;
+    if (!supabase || !authSupabaseConfigured || !remoteUserId) return;
     try {
       const { error: profileError } = await supabase.schema("public").from("profiles").upsert({
-        id: user.id,
-        email: user.email,
-        full_name: user.name,
+        id: remoteUserId,
+        email: remoteUserEmail,
+        full_name: remoteUserName ?? "GATEwise user",
         branch: progress.branch,
         updated_at: new Date().toISOString()
       }, { onConflict: "id" });
       if (profileError) throw profileError;
 
       if (progress.attempts.length === 0) return;
-      const rows = progress.attempts.map((attempt) => toSessionRow(user.id, attempt));
+      const rows = progress.attempts.map((attempt) => toSessionRow(remoteUserId, attempt));
       const { error: sessionsError } = await supabase.schema("public").from("test_sessions").upsert(rows, {
         onConflict: "user_id,client_session_id"
       });
@@ -251,10 +291,11 @@ export function AuthProvider({ children, service = localAuthService }: { childre
       console.error("Could not sync GATEwise progress to Supabase.", error);
       throw error;
     }
-  }, [user]);
+  }, [remoteUserEmail, remoteUserId, remoteUserName]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,
+    authLoading,
     isSupabaseConfigured: authSupabaseConfigured,
     continueAsGuest,
     signInWithEmail,
@@ -262,7 +303,7 @@ export function AuthProvider({ children, service = localAuthService }: { childre
     signInWithGoogle,
     signOut,
     syncProgress
-  }), [continueAsGuest, signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, syncProgress, user]);
+  }), [authLoading, continueAsGuest, signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, syncProgress, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -2,11 +2,32 @@ import { QUESTIONS } from "../data/questions";
 import type { Attempt, Branch, Progress, Question, QuestionStatus, QuizDraft } from "../types";
 
 const STORAGE_KEY = "gatewise_state_v1";
+const BACKUP_STORAGE_KEY = "gatewise_state_backup_v1";
 const LEGACY_PROGRESS_KEY = "gatewise-progress-v1";
 const LEGACY_THEME_KEY = "gatewise-theme";
 const STATE_VERSION = 2;
 const BRANCHES: Branch[] = ["EE", "CS", "EC", "ME", "CE"];
 const QUESTION_STATUSES: QuestionStatus[] = ["unvisited", "answered", "answered-review", "review", "skipped"];
+
+export function workspaceStorageKey(userId?: string | null): string {
+  const normalized = typeof userId === "string" ? userId.trim() : "";
+  return normalized ? `${STORAGE_KEY}:${normalized}` : STORAGE_KEY;
+}
+
+/**
+ * Creates a one-time backup copy of existing un-scoped workspace data without
+ * modifying or deleting the original localStorage key.
+ */
+export function backupLegacyWorkspaceOnce(): void {
+  try {
+    const existing = window.localStorage.getItem(STORAGE_KEY);
+    if (existing === null) return;
+    if (window.localStorage.getItem(BACKUP_STORAGE_KEY) !== null) return;
+    window.localStorage.setItem(BACKUP_STORAGE_KEY, existing);
+  } catch (error) {
+    console.error("Could not back up existing GATEwise workspace data.", error);
+  }
+}
 
 export type ThemePreference = "dark" | "light";
 
@@ -63,6 +84,12 @@ function isStringRecord(value: unknown): value is Record<string, string | string
 
 function isNumberRecord(value: unknown): value is Record<string, number> {
   return isRecord(value) && Object.values(value).every((item) => isFiniteNumber(item) && item >= 0);
+}
+
+function normalizeQuestion(value: unknown): Question | null {
+  if (!isRecord(value)) return null;
+  const candidate = value.options === null ? { ...value, options: undefined } : value;
+  return isQuestion(candidate) ? candidate : null;
 }
 
 function isQuestion(value: unknown): value is Question {
@@ -156,8 +183,11 @@ function parseDraft(value: unknown, bank: Question[]): QuizDraft | null {
 
   const questionById = new Map<string, Question>(bank.map((question) => [question.id, question]));
   const rawQuestionIds = value.questionIds as string[];
-  const questionData = Array.isArray(value.questionData) && value.questionData.every(isQuestion)
-    ? value.questionData
+  const normalizedQuestionData = Array.isArray(value.questionData)
+    ? value.questionData.map(normalizeQuestion)
+    : null;
+  const questionData = normalizedQuestionData && normalizedQuestionData.every((item): item is Question => item !== null)
+    ? normalizedQuestionData
     : null;
   const questions = questionData
     ? questionData.length === rawQuestionIds.length
@@ -239,7 +269,7 @@ function parseWorkspace(value: unknown): WorkspaceState | null {
   const progress = parseProgress(value.progress);
   if (!progress || (value.theme !== "dark" && value.theme !== "light")) return null;
   const customQuestions = Array.isArray(value.customQuestions)
-    ? value.customQuestions.filter(isQuestion)
+    ? value.customQuestions.map(normalizeQuestion).filter((item): item is Question => item !== null)
     : [];
   if (Array.isArray(value.customQuestions) && customQuestions.length !== value.customQuestions.length) {
     console.error("Some invalid imported GATEwise questions were ignored.");
@@ -275,13 +305,33 @@ function serializeWorkspace(state: WorkspaceState): SerializedWorkspace {
   };
 }
 
-export function loadWorkspaceState(): WorkspaceState {
-  const saved = readStorage(STORAGE_KEY);
+function backupCorruptRaw(storageKey: string, raw: string): void {
+  const backupKey = storageKey === STORAGE_KEY ? BACKUP_STORAGE_KEY : `${storageKey}:backup`;
+  try {
+    window.localStorage.setItem(backupKey, raw);
+  } catch (error) {
+    console.error(`Could not back up corrupted data from ${storageKey}.`, error);
+  }
+}
+
+export function loadWorkspaceState(storageKey: string = STORAGE_KEY): WorkspaceState {
+  const saved = readStorage(storageKey);
   if (saved !== null) {
-    const parsed = parseJSON(saved, STORAGE_KEY);
+    const parsed = parseJSON(saved, storageKey);
     const workspace = parsed === null ? null : parseWorkspace(parsed);
     if (workspace) return workspace;
-    console.error("The saved GATEwise workspace has an unsupported or invalid schema; attempting legacy recovery.");
+    backupCorruptRaw(storageKey, saved);
+    console.error(`The saved GATEwise workspace in ${storageKey} is invalid; raw data was backed up before recovery.`);
+  }
+
+  // Only guest/default storage migrates legacy un-scoped keys; authenticated
+  // account keys never pull data from another account or legacy browser storage.
+  if (storageKey !== STORAGE_KEY) {
+    const fresh = defaultWorkspace();
+    if (saved !== null) {
+      saveWorkspaceState(fresh, storageKey);
+    }
+    return fresh;
   }
 
   const legacyProgressRaw = readStorage(LEGACY_PROGRESS_KEY);
@@ -295,15 +345,15 @@ export function loadWorkspaceState(): WorkspaceState {
   };
 
   if (saved !== null || legacyProgressRaw !== null || legacyTheme !== null) {
-    saveWorkspaceState(recovered);
+    saveWorkspaceState(recovered, storageKey);
   }
   return recovered;
 }
 
-export function saveWorkspaceState(state: WorkspaceState): boolean {
+export function saveWorkspaceState(state: WorkspaceState, storageKey: string = STORAGE_KEY): boolean {
   try {
     const serialized = JSON.stringify(serializeWorkspace(state));
-    return writeStorage(STORAGE_KEY, serialized);
+    return writeStorage(storageKey, serialized);
   } catch (error) {
     console.error("Could not serialize GATEwise workspace state.", error);
     return false;

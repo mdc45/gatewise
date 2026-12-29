@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import { authenticateBearer } from "../../_lib/auth";
-import { callGemini } from "../../_lib/providers/gemini";
-import { callGroq } from "../../_lib/providers/groq";
-import { getSupabaseAdmin } from "../../_lib/supabaseAdmin";
+import { authenticateBearer, isAuthorizedAdmin } from "../../_lib/auth.js";
+import { callGroq, resolveGroqModel } from "../../_lib/providers/groq.js";
+import { ProviderError } from "../../_lib/providers/types.js";
+import { getSupabaseAdmin } from "../../_lib/supabaseAdmin.js";
 
 interface ApiRequest {
   method?: string;
@@ -40,9 +40,27 @@ function json(res: ApiResponse, status: number, body: unknown) {
 }
 
 function configureCors(res: ApiResponse) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const allowedOrigin = process.env.ALLOWED_ORIGIN?.trim();
+  if (allowedOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+}
+
+function parseRequestBody(raw: unknown): { ok: true; body: Record<string, unknown> } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, body: {} };
+  if (isRecord(raw)) return { ok: true, body: raw };
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return isRecord(parsed) ? { ok: true, body: parsed } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  }
+  return { ok: false };
 }
 
 function normalizeHashText(text: string) {
@@ -97,7 +115,7 @@ function validateQuestion(value: unknown, type: string): GeneratedQuestion | nul
   if (type === "NAT") {
     if (options !== null && options !== undefined) return null;
   } else {
-    if (!Array.isArray(options) || options.length !== (type === "MCQ" ? 4 : 4)) return null;
+    if (!Array.isArray(options) || options.length !== 4) return null;
     if (!options.every((item) => typeof item === "string" && item.trim())) return null;
   }
   if (!validAnswer(type, answer, options)) return null;
@@ -134,24 +152,39 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const auth = await authenticateBearer(req.headers.authorization);
   if (!auth.user) return json(res, auth.status ?? 401, { error: auth.error });
 
-  const body = isRecord(req.body) ? req.body : {};
+  if (!isAuthorizedAdmin(auth.user)) {
+    return json(res, 403, {
+      error: "Admin access is required to generate questions.",
+      code: "ADMIN_REQUIRED"
+    });
+  }
+
+  const parsedBody = parseRequestBody(req.body);
+  if (!parsedBody.ok) {
+    return json(res, 400, { error: "Invalid JSON request body.", code: "INVALID_JSON" });
+  }
+  const body = parsedBody.body;
+  const requestedProvider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "groq";
+  if (requestedProvider !== "groq") {
+    return json(res, 400, {
+      error: "MDC Question Creator supports Groq only.",
+      code: "UNSUPPORTED_PROVIDER"
+    });
+  }
   const branch = typeof body.branch === "string" ? body.branch.trim().toUpperCase() : "";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
   const topic = typeof body.topic === "string" ? body.topic.trim() : "";
   const difficulty = typeof body.difficulty === "string" ? body.difficulty.trim().toLowerCase() : "";
   const marks = body.marks === 2 ? 2 : 1;
   const questionType = typeof body.question_type === "string" ? body.question_type.trim().toUpperCase() : "";
-  const provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "gemini";
   const count = Math.min(10, Math.max(1, Number.isInteger(body.count) ? Number(body.count) : 5));
+  const modelName = resolveGroqModel();
 
   if (!allowedBranches.has(branch) || !subject || !topic) {
     return json(res, 400, { error: "branch, subject, and topic are required." });
   }
   if (!allowedDifficulties.has(difficulty) || !allowedTypes.has(questionType)) {
     return json(res, 400, { error: "Invalid difficulty or question_type." });
-  }
-  if (provider !== "gemini" && provider !== "groq") {
-    return json(res, 400, { error: "provider must be gemini or groq." });
   }
 
   const admin = getSupabaseAdmin();
@@ -167,8 +200,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     .from("question_generation_jobs")
     .insert({
       requested_by: auth.user.id,
-      provider,
-      model_name: provider === "gemini" ? "gemini-2.5-flash" : "llama-3.3-70b-versatile",
+      provider: "groq",
+      model_name: modelName,
       branch,
       subject,
       topic,
@@ -186,10 +219,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   try {
     const systemPrompt = [
-      "You are a strict GATE Electrical Engineering question author.",
-      "Return only valid JSON.",
+      "You are a strict GATE question author.",
+      'Return only a valid JSON object with a single top-level key "questions" containing an array of question objects.',
       "Generate original GATE-style practice questions, never official or verified PYQs.",
-      "Use exact keys: question_text, options, correct_answer, solution_steps, explanation, incorrect_option_notes, formulas.",
+      "Use exact keys inside each question object: question_text, options, correct_answer, solution_steps, explanation, incorrect_option_notes, formulas.",
       "For NAT, options must be null and correct_answer must be a number or numeric string.",
       "For MCQ, options must contain exactly 4 strings and correct_answer must exactly match one option.",
       "For MSQ, options must contain exactly 4 strings and correct_answer must be an array containing more than one exact option.",
@@ -197,10 +230,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       `Generate exactly ${count} questions for branch ${branch}, subject ${subject}, topic ${topic}, difficulty ${difficulty}, marks ${marks}, type ${questionType}.`
     ].join("\n");
 
-    const providerResult = provider === "gemini"
-      ? await callGemini({ systemPrompt, messages: [{ role: "user", content: "Generate the questions now." }], jsonMode: true })
-      : await callGroq({ systemPrompt, messages: [{ role: "user", content: "Generate the questions now." }], jsonMode: true });
-    if (!providerResult.text) throw new Error("The provider returned an empty response.");
+    const providerResult = await callGroq({
+      systemPrompt,
+      messages: [{ role: "user", content: "Generate the questions JSON object now." }],
+      jsonMode: true
+    });
 
     const parsed = parseJsonArray(providerResult.text);
     let duplicateCount = 0;
@@ -218,10 +252,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     const candidateHashes = [...new Set(candidates.map((item) => item.content_hash))];
-    const { data: existing } = candidateHashes.length
-      ? await admin.from("questions").select("content_hash").in("content_hash", candidateHashes)
-      : { data: [] };
-    const existingHashes = new Set((existing ?? []).map((row) => row.content_hash as string));
+    let existingRows: Array<{ content_hash: string }> = [];
+    if (candidateHashes.length) {
+      const { data: existing, error: existingError } = await admin
+        .from("questions")
+        .select("content_hash")
+        .in("content_hash", candidateHashes);
+      if (existingError) throw existingError;
+      existingRows = (existing ?? []) as Array<{ content_hash: string }>;
+    }
+    const existingHashes = new Set<string>(existingRows.map((row) => row.content_hash));
     const seenHashes = new Set<string>(existingHashes);
     const rows = [];
 
@@ -251,7 +291,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         content_hash: candidate.content_hash,
         status: "pending",
         validation_notes: null,
-        provider,
+        provider: "groq",
         model_name: providerResult.model
       });
     }
@@ -284,21 +324,37 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       questions: insertedRows
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "AI question generation failed.";
+    const isProviderError = error instanceof ProviderError;
+    const isMalformedJson = error instanceof SyntaxError;
+    const errorCode = isProviderError
+      ? error.code
+      : isMalformedJson
+        ? "PROVIDER_MALFORMED_RESPONSE"
+        : "QUESTION_GENERATION_FAILED";
+    const status = isProviderError ? error.httpStatus : 502;
+    const clientMessage = isProviderError
+      ? error.message
+      : isMalformedJson
+        ? "Groq returned malformed question JSON. Please try again."
+        : "Question generation failed.";
+
+    console.error("[questions/generate]", JSON.stringify({
+      provider: "groq",
+      code: errorCode,
+      httpStatus: status,
+      upstreamStatus: isProviderError ? error.upstreamStatus : null,
+      upstreamCode: isProviderError ? error.upstreamCode : null
+    }));
+
     await admin
       .from("question_generation_jobs")
       .update({
         status: "failed",
-        error_message: message,
+        error_message: errorCode,
         completed_at: new Date().toISOString()
       })
       .eq("id", jobId);
 
-    const status = typeof (error as { status?: unknown })?.status === "number"
-      ? (error as { status: number }).status
-      : 502;
-    if (status === 429) return json(res, 429, { error: "The AI provider quota is exhausted.", code: "QUOTA_EXHAUSTED" });
-    if (status === 503) return json(res, 503, { error: "The selected AI provider is not configured.", code: "PROVIDER_NOT_CONFIGURED" });
-    return json(res, status >= 400 && status < 600 ? status : 502, { error: "Question generation failed." });
+    return json(res, status, { error: clientMessage, code: errorCode });
   }
 }
