@@ -48,6 +48,8 @@
   --bg-selected-card: var(--bg-card);
   --surface-highlight: #FFFFFF;
   --surface-shadow: #1C1B18;
+  --mdc-logo-surface: #FFFFFF;
+  --mdc-logo-border: rgba(20, 32, 24, 0.12);
   --pin-metal-low: #625E55;
   --pin-metal-highlight: #F8F7F4;
   --pin-metal-mid: #AAA69C;
@@ -114,6 +116,8 @@
   --bg-selected-card: var(--bg-elevated);
   --surface-highlight: #F0EEE8;
   --surface-shadow: #0D0D0C;
+  --mdc-logo-surface: #D8D4CB;
+  --mdc-logo-border: rgba(235, 240, 236, 0.18);
   --pin-metal-low: #5A5A51;
   --pin-metal-highlight: #F0EEE8;
   --pin-metal-mid: #AAA69B;

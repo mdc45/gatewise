@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent, ReactNode } from "react";
-import { ArrowUp, Check, Copy, GraduationCap, Send } from "lucide-react";
+import { ArrowUp, Check, Copy, Send } from "lucide-react";
 import "./PushpinTearFooter.css";
 
 type Flap = { at: number; span: number; len: number; skew: number; dir: number; jag: number[] };
@@ -22,7 +22,6 @@ type PushpinTearFooterProps = {
   timeZone?: string;
   timeLabel?: string;
   columns: FooterColumn[];
-  chat?: TearLink | null;
   sideLinks?: IconLink[];
   copyright: string;
   credit?: string;
@@ -297,7 +296,6 @@ export default function PushpinTearFooter({
   timeZone,
   timeLabel = "LOCAL",
   columns,
-  chat = null,
   sideLinks = [],
   copyright,
   credit,
@@ -670,9 +668,6 @@ export default function PushpinTearFooter({
             </ActionLink>
           ))}
         </div>
-        <button type="button" className="tpf-logo tpf-h" style={indexStyle(1)} onClick={logoAction} disabled={!logoAction} aria-label={`${name}, dashboard`}>
-          <span className="tpf-gatewise-mark"><GraduationCap aria-hidden="true" /></span>
-        </button>
         <div className="tpf-h tpf-mail-wrap" style={indexStyle(2)}>
           {email && (
             <button type="button" className="tpf-mail" onClick={copyEmail} aria-label={`Copy ${email}`} title="Copy email">
@@ -700,27 +695,16 @@ export default function PushpinTearFooter({
       </span>
 
       {status && (
-        <>
-          <div className="tpf-z tpf-status tpf-h" style={indexStyle(5)}>
-            <i className="tpf-live" aria-hidden="true" />
-            {status.onClick || status.href
-              ? <ActionLink link={status}>{status.label}</ActionLink>
-              : <span>{status.label}</span>}
-          </div>
-          <span className="tpf-z tpf-badge" aria-hidden="true">
-            <span className="tpf-h" style={{ ...indexStyle(6), display: "block", width: "100%", height: "100%" }}>
-              <svg viewBox="0 0 24 24" className="tpf-seal">
-                <path d="M12 2.5 14.5 4l3-.2 1.4 2.7 2.6 1.5-.3 3 1.1 2.8-2.1 2.1-.6 2.9-2.9.7-2 2.2-2.8-1-2.8 1-2-2.2-2.9-.7-.6-2.9-2.1-2.1 1.1-2.8-.3-3L5.9 6.5l1.4-2.7 3 .2z" fill="currentColor" />
-                <path d="m8 12.2 2.5 2.4 5.3-5.2" fill="none" stroke="var(--tpf-paper)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          </span>
-        </>
+        <div className="tpf-z tpf-status tpf-h" style={indexStyle(5)}>
+          {status.onClick || status.href
+            ? <ActionLink link={status}>{status.label}</ActionLink>
+            : <span>{status.label}</span>}
+        </div>
       )}
 
       {columnsToRender.map((column, columnIndex) => (
         <nav key={column.title} className={"tpf-z tpf-col tpf-h " + (columnIndex ? "r" : "l")} style={indexStyle(6 + columnIndex)} aria-label={column.title}>
-          <h3>{column.title}<span className="tpf-squiggle" aria-hidden="true">⌁</span></h3>
+          <h3>{column.title}</h3>
           <ul>
             {column.links.map((link) => <li key={link.label}><ActionLink link={link} /></li>)}
           </ul>
@@ -734,16 +718,12 @@ export default function PushpinTearFooter({
       </button>
 
       <div className="tpf-z tpf-brand tpf-ink">
-        <div className="tpf-brand-top tpf-p" style={indexStyle(0)}>
-          <span className="tpf-eye">{name}</span>
-          {chat && (
-            <ActionLink link={chat} className="tpf-bub">
-              <span className="tpf-dots" aria-hidden="true"><i /><i /><i /></span>
-              <b>{chat.label}</b>
-            </ActionLink>
-          )}
+        <div className="tpf-brand-lockup tpf-p" style={indexStyle(1)} role="group" aria-label={`${name} brand`}>
+          {handle?.href
+            ? <ActionLink link={handle} className="tpf-mdc-logo-frame"><img className="tpf-mdc-logo" src="/mdc-logo.svg" alt="MDC — visit My Portfolio" /></ActionLink>
+            : <span className="tpf-mdc-logo-frame"><img className="tpf-mdc-logo" src="/mdc-logo.svg" alt="MDC" /></span>}
+          <button type="button" className="tpf-word" onClick={logoAction} disabled={!logoAction} aria-label={`${brand}, dashboard`}><span>{brand}</span></button>
         </div>
-        <button type="button" className="tpf-word" onClick={logoAction} disabled={!logoAction} aria-label={`${brand}, dashboard`}><span>{brand}</span></button>
       </div>
 
       {sideLinks.slice(0, 2).map((link, index) => (

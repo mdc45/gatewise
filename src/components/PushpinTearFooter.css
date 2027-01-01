@@ -166,42 +166,34 @@
   transform: rotate(0);
 }
 
-.tpf-logo {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  transform: translate(-50%, -50%);
-}
-
-.tpf-logo:disabled,
 .tpf-word:disabled {
   opacity: 1;
 }
 
-.tpf-gatewise-mark {
+.tpf-mdc-logo-frame {
   display: grid;
-  width: 1.9em;
-  height: 1.9em;
+  width: max(112px, 14cqmin);
+  height: max(50px, 6cqmin);
   place-items: center;
-  border-radius: 8px;
-  color: var(--tpf-sheet);
-  background: var(--tpf-on-sheet);
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--mdc-logo-border);
+  background: var(--mdc-logo-surface);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--surface-shadow) 10%, transparent);
+  transition: transform .14s ease, box-shadow .14s ease;
 }
 
-.tpf-gatewise-mark svg {
-  width: 1.25em;
-  height: 1.25em;
+a.tpf-mdc-logo-frame:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--surface-shadow) 18%, transparent);
 }
 
-.tpf-logo .tpf-gatewise-mark {
-  transform: scale(.82);
-  transition: transform .6s cubic-bezier(.5, 1.8, .4, 1) .9s;
-}
-
-.tpf:not(.s1) .tpf-logo .tpf-gatewise-mark {
-  transform: scale(0);
+.tpf-mdc-logo {
+  display: block;
+  width: min(120px, 100%);
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 .tpf-mail-wrap {
@@ -353,6 +345,12 @@
   white-space: nowrap;
 }
 
+.tpf-mark-right {
+  font-size: max(12px, 1.7cqmin);
+  letter-spacing: .06em;
+  opacity: .84;
+}
+
 .tpf-clock {
   font-variant-numeric: tabular-nums;
 }
@@ -374,30 +372,12 @@
   white-space: nowrap;
 }
 
-.tpf-live {
-  position: relative;
-  width: .5em;
-  height: .5em;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: .7;
-}
-
-.tpf-badge {
-  top: 35.4%;
-  left: 50%;
-  width: max(15px, 2.3cqmin);
-  height: max(15px, 2.3cqmin);
-  transform: translate(-50%, -50%);
-  opacity: .8;
-}
-
 .tpf-col {
-  top: 27.5%;
+  top: 62%;
   display: grid;
-  gap: max(5px, .9cqmin);
-  font-size: var(--fs);
+  gap: max(8px, 1.2cqmin);
+  font-size: max(14px, 1.9cqmin);
+  color: var(--tpf-on-paper);
 }
 
 .tpf-col.l {
@@ -414,25 +394,17 @@
 .tpf-col h3 {
   display: flex;
   align-items: center;
-  gap: 1em;
   margin: 0 0 max(4px, .6cqmin);
-  font-size: inherit;
-  font-weight: 500;
-  opacity: .75;
-}
-
-.tpf-col.r h3 {
-  flex-direction: row-reverse;
-}
-
-.tpf-squiggle {
-  font-size: 1.35em;
+  font-size: max(14px, 2cqmin);
+  font-weight: 600;
+  letter-spacing: .04em;
+  opacity: .96;
 }
 
 .tpf-col ul {
   display: grid;
   justify-items: inherit;
-  gap: max(4px, .7cqmin);
+  gap: max(7px, 1.1cqmin);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -440,8 +412,10 @@
 
 .tpf-col li a,
 .tpf-col li button {
-  display: inline-block;
-  transition: transform .35s var(--ease), opacity .25s;
+  display: inline-flex;
+  min-height: 1.35em;
+  align-items: center;
+  transition: transform .14s ease, opacity .14s ease;
 }
 
 .tpf-col.l li a:hover,
@@ -593,76 +567,15 @@
   left: 50%;
   display: grid;
   width: max-content;
-  justify-items: stretch;
+  justify-items: center;
   transform: translateX(-50%);
 }
 
-.tpf-brand-top {
+.tpf-brand-lockup {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1em;
-  padding: 0 .2em 0 .5em;
-}
-
-.tpf-eye {
-  color: var(--tpf-on-paper);
-  font-size: max(15px, 2.6cqmin);
-  letter-spacing: -.02em;
-}
-
-.tpf-bub {
-  display: inline-flex;
-  height: 1.7em;
-  align-items: center;
-  gap: .5em;
-  overflow: hidden;
-  padding: 0 .55em;
-  border-radius: 99px;
-  color: var(--tpf-on-paper);
-  background: color-mix(in srgb, var(--tpf-on-paper) 11%, var(--tpf-paper));
-  font-size: max(11px, 1.6cqmin);
-  transition: padding .45s var(--ease);
-}
-
-.tpf-dots {
-  display: flex;
-  gap: .22em;
-}
-
-.tpf-dots i {
-  width: .38em;
-  height: .38em;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--tpf-on-paper) 45%, var(--tpf-paper));
-  animation: tpf-dot 1.2s ease-in-out infinite;
-}
-
-.tpf-dots i:nth-child(2) {
-  animation-delay: .15s;
-}
-
-.tpf-dots i:nth-child(3) {
-  animation-delay: .3s;
-}
-
-.tpf-bub b {
-  max-width: 0;
-  font-weight: 500;
-  opacity: 0;
-  white-space: nowrap;
-  transition: max-width .5s var(--ease), opacity .3s;
-}
-
-.tpf-bub:hover,
-.tpf-bub:focus-visible {
-  padding: 0 .8em;
-}
-
-.tpf-bub:hover b,
-.tpf-bub:focus-visible b {
-  max-width: 8em;
-  opacity: 1;
+  justify-content: center;
+  gap: max(10px, 1.6cqmin);
 }
 
 .tpf-word {
@@ -752,17 +665,31 @@
 .tpf-credit {
   position: absolute;
   left: 50%;
-  font-size: max(10px, 1.4cqmin);
+  font-size: max(11px, 1.5cqmin);
   letter-spacing: .08em;
-  opacity: .72;
+  opacity: .82;
   text-transform: uppercase;
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
+.tpf-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.2em;
+  padding: 0 .85em;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color .14s ease, transform .14s ease;
+}
+
 .tpf-handle:hover {
-  text-decoration: underline;
-  text-underline-offset: .2em;
+  background: color-mix(in srgb, currentColor 17%, transparent);
+  transform: translateY(-1px);
 }
 
 .tpf a:focus-visible,
@@ -798,13 +725,10 @@
     top: 29%;
   }
 
-  .tpf-badge {
-    top: 33%;
-  }
-
   .tpf-col {
     top: 36.5%;
     max-width: 40%;
+    color: var(--tpf-on-sheet);
   }
 
   .tpf-col.l {
@@ -813,6 +737,19 @@
 
   .tpf-col.r {
     right: 7%;
+  }
+
+  .tpf-brand-lockup {
+    gap: max(8px, 2.4cqw);
+  }
+
+  .tpf-mdc-logo-frame {
+    width: min(112px, 28cqw);
+    height: max(42px, 12cqw);
+  }
+
+  .tpf-word {
+    font-size: max(42px, min(12cqmin, 16cqw));
   }
 
   .tpf-col li:nth-child(n + 3) {
@@ -866,11 +803,6 @@
   0% { transform: translateY(-22%) rotate(-10deg); }
   70% { transform: translateY(1.5%) rotate(1deg); }
   100% { transform: none; }
-}
-
-@keyframes tpf-dot {
-  0%, 60%, 100% { transform: translateY(0); opacity: .55; }
-  30% { transform: translateY(-2.5px); opacity: 1; }
 }
 
 @keyframes tpf-blink {

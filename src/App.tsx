@@ -924,10 +924,9 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
         {screen !== "quiz" && screen !== "ai" && (
           <PushpinTearFooter
             brand="GATEwise"
-            name="GATEwise"
+            name="MDC and GATEwise"
             logoAction={startNewTest}
             status={{ label: `${branch} · GATE ${TARGET_EXAM_YEAR} study workspace` }}
-            mark="MDC"
             columns={[
               {
                 title: "Study",
@@ -937,21 +936,21 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
                 ]
               },
               {
-                title: "GATEwise",
+                title: "Workspace",
                 links: [
                   { label: "Dashboard", onClick: startNewTest },
                   ...(isSignedIn ? [{ label: "Export progress", onClick: handleExportProgress }] : [])
                 ]
               }
             ]}
-            chat={{ label: "Ask MDC YUKTI", onClick: openAiTutor }}
             sheet="var(--footer-sheet)"
-            paper="var(--bg)"
+            paper="var(--bg-elevated)"
             sheetInk="var(--footer-sheet-ink)"
             paperInk="var(--text)"
             timeLabel="LOCAL"
             copyright={`© ${new Date().getFullYear()} GATEwise`}
-            credit="MDC · GATE preparation"
+            credit="A study workspace by MDC"
+            handle={{ label: "My Portfolio", href: "https://portfolio-mdc-a6b7.vercel.app" }}
           />
         )}
       </main>
