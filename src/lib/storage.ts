@@ -257,7 +257,7 @@ function parseJSON(raw: string, key: string): unknown | null {
 function defaultWorkspace(): WorkspaceState {
   return {
     progress: { branch: "EE", attempts: [] },
-    theme: "dark",
+    theme: "light",
     draft: null,
     customQuestions: [],
     seenQuestionIds: []
@@ -341,7 +341,7 @@ export function loadWorkspaceState(storageKey: string = STORAGE_KEY): WorkspaceS
   const recovered: WorkspaceState = {
     ...defaultWorkspace(),
     progress: legacyProgress ?? defaultWorkspace().progress,
-    theme: legacyTheme === "light" ? "light" : "dark"
+    theme: legacyTheme === "dark" ? "dark" : "light"
   };
 
   if (saved !== null || legacyProgressRaw !== null || legacyTheme !== null) {

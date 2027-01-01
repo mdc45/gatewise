@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-labelledby="title desc">
+  <title id="title">MDC YUKTI transparent symbol</title>
+  <desc id="desc">Transparent interlocking hexagram emblem with a faceted champagne-gold intelligence core for MDC YUKTI.</desc>
+  <defs>
+    <linearGradient id="yst-v" x1="24" y1="24" x2="156" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0A6FF"/>
+      <stop offset="48%" stop-color="#6A5EFF"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="yst-t" x1="24" y1="156" x2="156" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E7490"/>
+      <stop offset="48%" stop-color="#14B8C4"/>
+      <stop offset="100%" stop-color="#67E8F9"/>
+    </linearGradient>
+    <linearGradient id="yst-frame" x1="15.5" y1="15.5" x2="164.5" y2="164.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B7BFF" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#2DD4BF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.72"/>
+    </linearGradient>
+    <radialGradient id="yst-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.5"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    
+    <mask id="yst-ma">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="97.44" y="48.2" width="23.21" height="17.6" fill="#000" transform="rotate(0.00 109.05 57)"/>
+      <rect x="97.44" y="114.2" width="23.21" height="17.6" fill="#000" transform="rotate(120.00 109.05 123)"/>
+      <rect x="40.28" y="81.2" width="23.21" height="17.6" fill="#000" transform="rotate(-120.00 51.89 90)"/>
+    </mask>
+    <mask id="yst-mb">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="116.51" y="81.2" width="23.21" height="17.6" fill="#000" transform="rotate(60.00 128.11 90)"/>
+      <rect x="59.34" y="114.2" width="23.21" height="17.6" fill="#000" transform="rotate(180.00 70.95 123)"/>
+      <rect x="59.34" y="48.2" width="23.21" height="17.6" fill="#000" transform="rotate(-60.00 70.95 57)"/>
+    </mask>
+  </defs>
+  <polygon points="90,15.5 154.52,52.75 154.52,127.25 90,164.5 25.48,127.25 25.48,52.75" fill="none" stroke="url(#yst-frame)" stroke-width="2.4" stroke-linejoin="round"/>
+    <g mask="url(#yst-ma)">
+      <polygon points="90,24 147.16,123 32.84,123" fill="none" stroke="url(#yst-v)" stroke-width="10" stroke-linejoin="round"/>
+      <polygon points="90,24 147.16,123 32.84,123" fill="none" stroke="#EDE9FE" stroke-opacity="0.34" stroke-width="1.2" stroke-linejoin="round"/>
+    </g>
+    <g mask="url(#yst-mb)">
+      <polygon points="147.16,57 90,156 32.84,57" fill="none" stroke="url(#yst-t)" stroke-width="10" stroke-linejoin="round"/>
+      <polygon points="147.16,57 90,156 32.84,57" fill="none" stroke="#CCFBF1" stroke-opacity="0.36" stroke-width="1.2" stroke-linejoin="round"/>
+    </g>
+    <circle cx="90" cy="15.5" r="2.8" fill="#C4B5FD"/>
+    <circle cx="154.52" cy="52.75" r="2.8" fill="#67E8F9"/>
+    <circle cx="154.52" cy="127.25" r="2.8" fill="#C4B5FD"/>
+    <circle cx="90" cy="164.5" r="2.8" fill="#67E8F9"/>
+    <circle cx="25.48" cy="127.25" r="2.8" fill="#C4B5FD"/>
+    <circle cx="25.48" cy="52.75" r="2.8" fill="#67E8F9"/>
+    <circle cx="90" cy="90" r="28" fill="url(#yst-glow)"/>
+       <polygon points="90,90 90,73.5 104.29,81.75" fill="#FFF3BD"/>
+       <polygon points="90,90 104.29,81.75 104.29,98.25" fill="#FCD34D"/>
+       <polygon points="90,90 104.29,98.25 90,106.5" fill="#F59E0B"/>
+       <polygon points="90,90 90,106.5 75.71,98.25" fill="#D97706"/>
+       <polygon points="90,90 75.71,98.25 75.71,81.75" fill="#E59819"/>
+       <polygon points="90,90 75.71,81.75 90,73.5" fill="#FDE07A"/>
+       <polygon points="90,73.5 104.29,81.75 104.29,98.25 90,106.5 75.71,98.25 75.71,81.75" fill="none" stroke="#FFF7D6" stroke-width="1.1" stroke-opacity="0.82" stroke-linejoin="round"/>
+       <polygon points="90,83.5 95.63,86.75 95.63,93.25 90,96.5 84.37,93.25 84.37,86.75" fill="#FFFBEB" fill-opacity="0.96"/>
+</svg>

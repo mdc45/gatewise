@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MDC YUKTI app icon">
+  <defs>
+    <linearGradient id="yai-v" x1="8.530000000000001" y1="8.530000000000001" x2="55.47" y2="55.47" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0A6FF"/>
+      <stop offset="48%" stop-color="#6A5EFF"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="yai-t" x1="8.530000000000001" y1="55.47" x2="55.47" y2="8.530000000000001" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E7490"/>
+      <stop offset="48%" stop-color="#14B8C4"/>
+      <stop offset="100%" stop-color="#67E8F9"/>
+    </linearGradient>
+    <linearGradient id="yai-frame" x1="5.510000000000002" y1="5.510000000000002" x2="58.489999999999995" y2="58.489999999999995" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B7BFF" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#2DD4BF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.72"/>
+    </linearGradient>
+    <radialGradient id="yai-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.5"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    
+    <mask id="yai-ma">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="34.09" y="16.72" width="9.39" height="7.1" fill="#000" transform="rotate(0.00 38.78 20.27)"/>
+      <rect x="34.09" y="40.18" width="9.39" height="7.1" fill="#000" transform="rotate(120.01 38.78 43.73)"/>
+      <rect x="13.75" y="28.45" width="9.39" height="7.1" fill="#000" transform="rotate(-120.01 18.45 32)"/>
+    </mask>
+    <mask id="yai-mb">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="40.87" y="28.45" width="9.39" height="7.1" fill="#000" transform="rotate(59.99 45.56 32)"/>
+      <rect x="20.52" y="40.19" width="9.39" height="7.1" fill="#000" transform="rotate(179.99 25.22 43.74)"/>
+      <rect x="20.52" y="16.72" width="9.39" height="7.1" fill="#000" transform="rotate(-60.00 25.22 20.27)"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#0A0E1A"/>
+  <rect x="0.6" y="0.6" width="62.8" height="62.8" rx="14.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.2"/>
+  
+    <g mask="url(#yai-ma)">
+      <polygon points="32,8.53 52.33,43.73 11.67,43.74" fill="none" stroke="url(#yai-v)" stroke-width="4.12" stroke-linejoin="round"/>
+      
+    </g>
+    <g mask="url(#yai-mb)">
+      <polygon points="52.33,20.27 32,55.47 11.67,20.27" fill="none" stroke="url(#yai-t)" stroke-width="4.12" stroke-linejoin="round"/>
+      
+    </g>
+    
+    <circle cx="32" cy="32" r="9.96" fill="url(#yai-glow)"/>
+       <polygon points="32,32 32,26.13 37.08,29.06" fill="#FFF3BD"/>
+       <polygon points="32,32 37.08,29.06 37.08,34.94" fill="#FCD34D"/>
+       <polygon points="32,32 37.08,34.94 32,37.87" fill="#F59E0B"/>
+       <polygon points="32,32 32,37.87 26.92,34.94" fill="#D97706"/>
+       <polygon points="32,32 26.92,34.94 26.92,29.06" fill="#E59819"/>
+       <polygon points="32,32 26.92,29.06 32,26.13" fill="#FDE07A"/>
+       <polygon points="32,26.13 37.08,29.06 37.08,34.94 32,37.87 26.92,34.94 26.92,29.06" fill="none" stroke="#FFF7D6" stroke-width="0.39" stroke-opacity="0.82" stroke-linejoin="round"/>
+       <polygon points="32,29.69 34,30.84 34,33.16 32,34.31 30,33.16 30,30.84" fill="#FFFBEB" fill-opacity="0.96"/>
+</svg>

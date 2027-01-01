@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 210" role="img" aria-labelledby="title desc">
+  <title id="title">MDC YUKTI</title>
+  <desc id="desc">Primary logo for MDC YUKTI — Think Deeper. Solve Smarter.</desc>
+  <defs>
+    <linearGradient id="yp-v" x1="45.96" y1="42.96" x2="170.04" y2="167.04" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B0A6FF"/>
+      <stop offset="48%" stop-color="#6A5EFF"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="yp-t" x1="45.96" y1="167.04" x2="170.04" y2="42.96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E7490"/>
+      <stop offset="48%" stop-color="#14B8C4"/>
+      <stop offset="100%" stop-color="#67E8F9"/>
+    </linearGradient>
+    <linearGradient id="yp-frame" x1="37.97" y1="34.97" x2="178.03" y2="175.03" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B7BFF" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#2DD4BF" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.72"/>
+    </linearGradient>
+    <radialGradient id="yp-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.5"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    
+    <mask id="yp-ma">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="115" y="65.71" width="21.81" height="16.54" fill="#000" transform="rotate(0.00 125.91 73.98)"/>
+      <rect x="115" y="127.75" width="21.81" height="16.54" fill="#000" transform="rotate(120.00 125.91 136.02)"/>
+      <rect x="61.28" y="96.73" width="21.81" height="16.54" fill="#000" transform="rotate(-120.00 72.18 105)"/>
+    </mask>
+    <mask id="yp-mb">
+      <rect x="-200" y="-200" width="1200" height="800" fill="#fff"/>
+      <rect x="132.91" y="96.73" width="21.81" height="16.54" fill="#000" transform="rotate(60.00 143.82 105)"/>
+      <rect x="79.19" y="127.75" width="21.81" height="16.54" fill="#000" transform="rotate(180.00 90.09 136.02)"/>
+      <rect x="79.19" y="65.71" width="21.81" height="16.54" fill="#000" transform="rotate(-60.00 90.09 73.98)"/>
+    </mask>
+  </defs>
+  <rect width="580" height="210" rx="24" fill="#0A0E1A"/>
+  <rect x="0.75" y="0.75" width="578.5" height="208.5" rx="23.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1.5"/>
+  <polygon points="108,34.97 168.65,69.98 168.65,140.01 108,175.03 47.35,140.02 47.35,69.98" fill="none" stroke="url(#yp-frame)" stroke-width="2.26" stroke-linejoin="round"/>
+    <g mask="url(#yp-ma)">
+      <polygon points="108,42.96 161.73,136.02 54.27,136.02" fill="none" stroke="url(#yp-v)" stroke-width="9.4" stroke-linejoin="round"/>
+      <polygon points="108,42.96 161.73,136.02 54.27,136.02" fill="none" stroke="#EDE9FE" stroke-opacity="0.34" stroke-width="1.13" stroke-linejoin="round"/>
+    </g>
+    <g mask="url(#yp-mb)">
+      <polygon points="161.73,73.98 108,167.04 54.27,73.98" fill="none" stroke="url(#yp-t)" stroke-width="9.4" stroke-linejoin="round"/>
+      <polygon points="161.73,73.98 108,167.04 54.27,73.98" fill="none" stroke="#CCFBF1" stroke-opacity="0.36" stroke-width="1.13" stroke-linejoin="round"/>
+    </g>
+    <circle cx="108" cy="34.97" r="2.63" fill="#C4B5FD"/>
+    <circle cx="168.65" cy="69.98" r="2.63" fill="#67E8F9"/>
+    <circle cx="168.65" cy="140.01" r="2.63" fill="#C4B5FD"/>
+    <circle cx="108" cy="175.03" r="2.63" fill="#67E8F9"/>
+    <circle cx="47.35" cy="140.02" r="2.63" fill="#C4B5FD"/>
+    <circle cx="47.35" cy="69.98" r="2.63" fill="#67E8F9"/>
+    <circle cx="108" cy="105" r="26.32" fill="url(#yp-glow)"/>
+       <polygon points="108,105 108,89.49 121.43,97.25" fill="#FFF3BD"/>
+       <polygon points="108,105 121.43,97.25 121.43,112.75" fill="#FCD34D"/>
+       <polygon points="108,105 121.43,112.75 108,120.51" fill="#F59E0B"/>
+       <polygon points="108,105 108,120.51 94.57,112.76" fill="#D97706"/>
+       <polygon points="108,105 94.57,112.76 94.57,97.25" fill="#E59819"/>
+       <polygon points="108,105 94.57,97.25 108,89.49" fill="#FDE07A"/>
+       <polygon points="108,89.49 121.43,97.25 121.43,112.75 108,120.51 94.57,112.76 94.57,97.25" fill="none" stroke="#FFF7D6" stroke-width="1.03" stroke-opacity="0.82" stroke-linejoin="round"/>
+       <polygon points="108,98.89 113.29,101.94 113.29,108.05 108,111.11 102.71,108.06 102.71,101.94" fill="#FFFBEB" fill-opacity="0.96"/>
+  <text x="218" y="68" font-family="'Segoe UI', Montserrat, Poppins, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="8" fill="#94A3B8">MDC</text>
+  <text x="216" y="128" font-family="'Segoe UI', Montserrat, Poppins, Arial, sans-serif" font-size="66" font-weight="700" letter-spacing="4" fill="#F8FAFC">YUKTI</text>
+  <text x="218" y="160" font-family="'Noto Sans Devanagari', Mangal, 'Nirmala UI', 'Segoe UI', sans-serif" font-size="25" font-weight="500" fill="#CBD5E1">युक्ति</text>
+  <line x1="218" y1="173" x2="532" y2="173" stroke="#E5B64C" stroke-width="1" stroke-opacity="0.55"/>
+  <text x="218" y="191" font-family="'Segoe UI', Montserrat, Poppins, Arial, sans-serif" font-size="14" font-weight="500" letter-spacing="1.6" fill="#E8C66D">Think Deeper. Solve Smarter.</text>
+</svg>

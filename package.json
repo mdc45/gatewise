@@ -11,10 +11,16 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
+    "katex": "^0.19.4",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "recharts": "^2.15.0"
+    "react-markdown": "^10.1.0",
+    "recharts": "^2.15.0",
+    "rehype-katex": "^7.0.1",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

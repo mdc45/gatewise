@@ -11,6 +11,7 @@ import {
 import { BRANCHES, QUESTIONS, subjectsForBranch, subtopicsForTopic, topicsForSubject } from "./data/questions";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { buildCoachPrompt } from "./lib/coachPrompt";
+import { TARGET_EXAM_YEAR } from "./lib/exam";
 import {
   backupLegacyWorkspaceOnce,
   exportWorkspaceJSON,
@@ -21,6 +22,8 @@ import {
 import { buildQuestionGeneratorPrompt, parseQuestionImport } from "./utils/questionImport";
 import { selectQuestions } from "./utils/questionSelection";
 import { AiTutor } from "./components/AiTutor";
+import { YuktiAgentMark } from "./components/YuktiAgentMark";
+import PushpinTearFooter from "./components/PushpinTearFooter";
 import type { Attempt, Branch, Difficulty, Progress, Question, QuestionStatus, QuizDraft } from "./types";
 
 interface ProgressContextValue {
@@ -240,6 +243,12 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
   const [importJson, setImportJson] = useState("");
   const [importError, setImportError] = useState("");
   const accountControlRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    return () => { delete root.dataset.theme; };
+  }, [dark]);
 
   useEffect(() => {
     if (pendingScreen === "ai") {
@@ -783,7 +792,7 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
   };
 
   return (
-    <div className={`app-shell ${dark ? "theme-dark" : "theme-light"}`}>
+    <div className={`app-shell ${screen === "ai" ? "ai-screen" : ""}`} data-theme={dark ? "dark" : "light"}>
       <header className="topbar">
         <button className="brand" onClick={requestExitPractice} aria-label="Go to dashboard">
           <span className="brand-icon"><GraduationCap size={20} /></span>
@@ -842,7 +851,7 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
         </aside>
       )}
 
-      <main className={`main-content ${screen === "home" ? "dashboard-main" : ""}`}>
+      <main className={`main-content ${screen === "home" ? "dashboard-main" : ""} ${screen === "ai" ? "ai-main" : ""}`}>
         {screen === "home" && (
           <Dashboard
             branch={branch}
@@ -912,19 +921,38 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
             branch={branch}
           />
         )}
-        {screen !== "quiz" && (
-          <footer className="site-footer">
-            <div className="footer-brand">
-              <a className="footer-logo-link" href="https://portfolio-mdc-a6b7.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="MDC portfolio">
-                <img className="footer-logo" src="/mdc-logo.svg" width="75" height="30" alt="MDC" decoding="async" />
-              </a>
-              <span className="footer-tagline">Engineering ideas into reality</span>
-            </div>
-            <p className="footer-credit">
-              Built by <a href="https://portfolio-mdc-a6b7.vercel.app/" target="_blank" rel="noopener noreferrer">Mani Durga Charan</a>
-              <span aria-hidden="true">·</span> © 2026
-            </p>
-          </footer>
+        {screen !== "quiz" && screen !== "ai" && (
+          <PushpinTearFooter
+            brand="GATEwise"
+            name="GATEwise"
+            logoAction={startNewTest}
+            status={{ label: `${branch} · GATE ${TARGET_EXAM_YEAR} study workspace` }}
+            mark="MDC"
+            columns={[
+              {
+                title: "Study",
+                links: [
+                  { label: "Start practice", onClick: requestStartPractice },
+                  { label: "PYQ papers", onClick: () => { setMode("pyq"); startNewTest(); } }
+                ]
+              },
+              {
+                title: "GATEwise",
+                links: [
+                  { label: "Dashboard", onClick: startNewTest },
+                  ...(isSignedIn ? [{ label: "Export progress", onClick: handleExportProgress }] : [])
+                ]
+              }
+            ]}
+            chat={{ label: "Ask MDC YUKTI", onClick: openAiTutor }}
+            sheet="var(--footer-sheet)"
+            paper="var(--bg)"
+            sheetInk="var(--footer-sheet-ink)"
+            paperInk="var(--text)"
+            timeLabel="LOCAL"
+            copyright={`© ${new Date().getFullYear()} GATEwise`}
+            credit="MDC · GATE preparation"
+          />
         )}
       </main>
       {authOpen && (
@@ -936,7 +964,7 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
             </div>
             <p className="auth-intro">
               {authIntent === "ai"
-                ? "Sign in to use MDC VIMARŚA. The tutor requires a secure account and cannot access progress in Guest mode."
+                ? "Sign in to use MDC YUKTI. The tutor requires a secure account and cannot access progress in Guest mode."
                 : isSupabaseConfigured
                   ? "Create a free account to keep your preparation in sync."
                   : "Create a local profile to personalize this device."}
@@ -1068,13 +1096,13 @@ function Workspace({ authLoading, pendingScreen, clearPendingScreen, setPendingS
           className="mdc-ai-float"
           type="button"
           onClick={openAiTutor}
-          aria-label="Open MDC VIMARŚA"
+          aria-label="Open MDC YUKTI"
         >
           <span className="mdc-ai-float-reveal">
-            <img className="mdc-ai-float-logo" src="/branding/vimarsa-symbol-transparent.svg" alt="" />
+            <YuktiAgentMark className="mdc-ai-float-logo" />
             <span className="mdc-ai-float-name">
               <small>MDC</small>
-              <strong>VIMARŚA</strong>
+              <strong>YUKTI</strong>
             </span>
           </span>
         </button>
@@ -1128,30 +1156,30 @@ function Dashboard(props: DashboardProps) {
     <div className="dashboard-page">
       <section className="welcome-row scroll-reveal">
         <div>
-          <div className="eyebrow"><span className="live-dot" /> YOUR PREPARATION, IN FOCUS</div>
+          <div className="eyebrow">{props.branch} · GATE {TARGET_EXAM_YEAR}</div>
           <h1>Build your GATE edge.</h1>
-          <p>Practice with purpose. Learn from every question.</p>
+          <p>Question practice for your next attempt.</p>
         </div>
         <div className="welcome-actions">
           <button className="button button-quiet" onClick={props.openPrompt}><Zap size={16} /> Export AI coach prompt</button>
-          <button className="button button-outline mdc-vimarsa-entry" onClick={props.openAiTutor}>
-            <img className="mdc-ai-entry-logo" src="/branding/vimarsa-app-icon.svg" alt="" /> MDC VIMARŚA
+          <button className="button button-outline mdc-yukti-entry" onClick={props.openAiTutor}>
+            <YuktiAgentMark className="mdc-ai-entry-mark" /> MDC YUKTI
           </button>
         </div>
       </section>
       <section className="stats-grid panel">
-        <StatCard icon={<ListChecks size={17} />} label="Questions attempted" value={<CountUp value={props.summary.attempted} format={(value) => Math.round(value).toLocaleString()} />} detail={`${props.attempts.length} test${props.attempts.length === 1 ? "" : "s"} completed`} />
-        <StatCard icon={<Target size={17} />} label="Overall accuracy" value={<CountUp value={accuracy * 100} format={(value) => `${Math.round(value)}%`} />} detail={props.summary.attempted ? `${props.summary.correct} correct answers` : "Start a practice set to track"} accent="green" />
-        <StatCard icon={<Gauge size={17} />} label="Avg. time / question" value={props.summary.attempted ? <CountUp value={average / 1000} format={(value) => `${Math.round(value)}s`} /> : "—"} detail="Across answered questions" accent="blue" />
-        <StatCard icon={<Activity size={17} />} label="Topics to revisit" value={<CountUp value={props.summary.weakTopics.length} format={(value) => String(Math.round(value))} />} detail="Based on accuracy and speed" accent="amber" />
+        <StatCard icon={<ListChecks size={17} />} label="Questions attempted" value={<CountUp value={props.summary.attempted} format={(value) => Math.round(value).toLocaleString()} />} detail={props.summary.attempted ? `${props.attempts.length} test${props.attempts.length === 1 ? "" : "s"} completed` : "Complete your first set"} />
+        <StatCard icon={<Target size={17} />} label="Overall accuracy" value={<CountUp value={accuracy * 100} format={(value) => `${Math.round(value)}%`} />} detail={props.summary.attempted ? `${props.summary.correct} correct answers` : "Answer a few questions"} accent="green" />
+        <StatCard icon={<Gauge size={17} />} label="Avg. time / question" value={props.summary.attempted ? <CountUp value={average / 1000} format={(value) => `${Math.round(value)}s`} /> : "—"} detail={props.summary.attempted ? "Across answered questions" : "Try one timed question"} accent="blue" />
+        <StatCard icon={<Activity size={17} />} label="Topics to revisit" value={<CountUp value={props.summary.weakTopics.length} format={(value) => String(Math.round(value))} />} detail={props.summary.weakTopics.length ? "Based on accuracy and speed" : "Complete a set to find focus areas"} accent="amber" />
       </section>
       <section className="panel practice-panel scroll-reveal">
           <div className="section-heading practice-heading">
-            <div><span className="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Start a practice session</h2></div>
+            <div><h2>Start a practice session</h2></div>
             <div className="practice-heading-actions">
               <span className="bank-count">{props.questionCount.toLocaleString()} questions · {props.importedCount} imported</span>
               <button className="button button-quiet import-open-button" onClick={props.openImport}><Upload size={14} /> Import Questions (JSON)</button>
-              <span className="branch-chip">{props.branch} · GATE {new Date().getFullYear() + 1}</span>
+              <span className="branch-chip">{props.branch} · GATE {TARGET_EXAM_YEAR}</span>
             </div>
           </div>
           <div className="mode-tabs" role="tablist" aria-label="Practice mode">
@@ -1198,7 +1226,7 @@ function Dashboard(props: DashboardProps) {
             </div>
           )}
           <div className="practice-footer">
-            <span><CircleHelp size={15} /> Questions are untimed by section, timed individually</span>
+            <span><CircleHelp size={15} /> No section limit · Timed per question</span>
             <div className="practice-actions">
               {props.canRetryMissed && <button className="button button-outline" onClick={props.retry}><RotateCcw size={14} /> Retry missed</button>}
               <button className="button button-primary" onClick={props.start}>Start practice <ArrowRight size={16} /></button>
@@ -1221,9 +1249,9 @@ function Dashboard(props: DashboardProps) {
             ) : <EmptyState text="Keep practicing to reveal the topics that need a little more focus." />}
       </section>
       <section className="panel coach-banner scroll-reveal">
-        <img className="mdc-ai-coach-logo" src="/branding/vimarsa-app-icon.svg" alt="" />
-        <div className="coach-copy"><span className="eyebrow">YOUR PROGRESS, READY TO GO FURTHER</span><h2>Get personalized coaching from MDC VIMARŚA.</h2><p>Turn your results into a focused revision plan and targeted practice.</p></div>
-        <button className="button button-secondary" onClick={props.openAiTutor}>Open MDC VIMARŚA</button>
+        <YuktiAgentMark className="mdc-ai-coach-logo" />
+        <div className="coach-copy"><h2>Study with MDC YUKTI.</h2><p>Ask about a concept or turn your results into a revision plan.</p></div>
+        <button className="button button-secondary" onClick={props.openAiTutor}>Open MDC YUKTI</button>
       </section>
     </div>
   );

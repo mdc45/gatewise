@@ -6,7 +6,7 @@ MDC GATEwise is a Vite + React + TypeScript GATE preparation application using S
 
 Each server-side Vercel endpoint uses its own dedicated provider with **no automatic fallback** and **no cross-provider routing**. `AI_PROVIDER` does not override these assignments. Provider keys must never be placed in `VITE_` variables.
 
-### 1. MDC VIMARŚA — Student Tutor (`POST /api/ai-chat`)
+### 1. MDC YUKTI — Student Tutor (`POST /api/ai-chat`)
 
 - **Provider:** Google Gemini only
 - **Default model:** `gemini-3.5-flash-lite`
@@ -25,7 +25,7 @@ Use `.env.example` for the full list of variable names:
 
 - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (frontend publishable config)
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server-only Supabase client in `api/_lib/supabaseAdmin.ts` for JWT verification and database operations)
-- `GEMINI_API_KEY` and optional `GEMINI_MODEL` (VIMARŚA Tutor)
+- `GEMINI_API_KEY` and optional `GEMINI_MODEL` (YUKTI Tutor)
 - `GROQ_API_KEY` and optional `GROQ_MODEL` (Question Creator)
 - `ADMIN_USER_IDS` and/or `ADMIN_EMAILS` (optional admin allowlists for Question Creator)
 - `ALLOWED_ORIGIN` (optional; omit for same-origin Vercel deployments)
